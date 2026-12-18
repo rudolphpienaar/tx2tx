@@ -31,7 +31,7 @@ import subprocess
 from collections.abc import Mapping
 from typing import IO, cast
 
-from tx2tx.common.types import KeyEvent, MouseEvent
+from tx2tx.common.types import KeyEvent, MouseEvent, PointerDelta
 from tx2tx.wayland.protocol import (
     COMMAND_CURSOR_HIDE,
     COMMAND_CURSOR_POSITION_SET,
@@ -42,6 +42,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_INPUT_EVENTS_READ,
     COMMAND_KEYBOARD_GRAB,
     COMMAND_KEYBOARD_UNGRAB,
+    COMMAND_POINTER_DELTA_READ,
     COMMAND_POINTER_GRAB,
     COMMAND_POINTER_POSITION_GET,
     COMMAND_POINTER_UNGRAB,
@@ -50,6 +51,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_SHUTDOWN,
     COMMAND_SYNC,
     CursorSupportWire,
+    DeltaWire,
     GeometryWire,
     GrabSummary,
     GrabWire,
@@ -258,6 +260,24 @@ class WaylandHelperClient:
             PositionWire, self._command_request(COMMAND_POINTER_POSITION_GET, {})
         )
         return int(result["x"]), int(result["y"])
+
+    def pointerDelta_read(self) -> PointerDelta:
+        """Take the device motion the helper has accumulated since last asked.
+
+        Returns:
+            Raw pointer-device motion, in device counts, which the server
+            treats as pixels. The helper's accumulator is reset to zero.
+
+        Raises:
+            RuntimeError: If the connection fails, or the helper predates
+                this command.
+
+        Example:
+            >>> helper.pointerDelta_read()  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
+        """
+        result: DeltaWire = cast(DeltaWire, self._command_request(COMMAND_POINTER_DELTA_READ, {}))
+        return PointerDelta(dx=int(result["dx"]), dy=int(result["dy"]))
 
     def cursorPosition_set(self, x: int, y: int) -> None:
         """Move the cursor and reset the helper's pointer estimate.

@@ -33,7 +33,14 @@ from __future__ import annotations
 import logging
 import time
 
-from tx2tx.common.types import EventType, KeyEvent, MouseEvent, Position, Screen
+from tx2tx.common.types import (
+    EventType,
+    KeyEvent,
+    MouseEvent,
+    PointerDelta,
+    Position,
+    Screen,
+)
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent, InputInjector
 from tx2tx.wayland.gnome_pointer import GnomePointerProvider
 from tx2tx.wayland.gnome_truth_bridge import GnomeTruthBridgePointerProvider
@@ -281,6 +288,27 @@ class WaylandDisplayBackend(DisplayBackend):
             sampleAgeText,
             self._pointerProviderFallbackCount,
         )
+
+    def pointerDelta_read(self, anchor: Position) -> PointerDelta:
+        """Read raw pointer-device motion since the last reading.
+
+        The helper sees device motion directly, so nothing is measured from
+        the cursor and no compositor pointer query is involved.
+
+        Args:
+            anchor: Not used; the helper needs no parking position.
+
+        Returns:
+            Device motion since the previous call.
+
+        Raises:
+            RuntimeError: If the helper connection fails.
+
+        Example:
+            >>> display.pointerDelta_read(Position(x=960, y=540))  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
+        """
+        return self._helper.pointerDelta_read()
 
     def cursorPosition_set(self, position: Position) -> None:
         """Move the cursor and reset the helper's pointer estimate.

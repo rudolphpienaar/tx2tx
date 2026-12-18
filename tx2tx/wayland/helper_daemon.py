@@ -64,6 +64,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_INPUT_EVENTS_READ,
     COMMAND_KEYBOARD_GRAB,
     COMMAND_KEYBOARD_UNGRAB,
+    COMMAND_POINTER_DELTA_READ,
     COMMAND_POINTER_GRAB,
     COMMAND_POINTER_POSITION_GET,
     COMMAND_POINTER_UNGRAB,
@@ -72,6 +73,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_SHUTDOWN,
     COMMAND_SYNC,
     CursorSupportWire,
+    DeltaWire,
     GeometryWire,
     GrabSummary,
     GrabWire,
@@ -268,6 +270,61 @@ class ModifierState:
         self._pressed.clear()
 
 
+class PointerDeltaAccumulator:
+    """Pointer-device motion collected since it was last taken.
+
+    The reader thread adds motion as devices report it and the command loop
+    takes the total, so both sides go through a lock.
+
+    Example:
+        >>> accumulator = PointerDeltaAccumulator()
+        >>> accumulator.delta_add(3, 0)
+        >>> accumulator.delta_add(2, -1)
+        >>> accumulator.delta_take()
+        (5, -1)
+        >>> accumulator.delta_take()
+        (0, 0)
+    """
+
+    def __init__(self) -> None:
+        """Start with no motion collected."""
+        self._lock: threading.Lock = threading.Lock()
+        self._dx: int = 0
+        self._dy: int = 0
+
+    def delta_add(self, dx: int, dy: int) -> None:
+        """Add device motion to the total.
+
+        Args:
+            dx: Horizontal motion in device counts, positive to the right.
+            dy: Vertical motion in device counts, positive downward.
+
+        Example:
+            >>> accumulator = PointerDeltaAccumulator()
+            >>> accumulator.delta_add(1, 1)
+        """
+        with self._lock:
+            self._dx += dx
+            self._dy += dy
+
+    def delta_take(self) -> tuple[int, int]:
+        """Return the collected motion and reset it to zero.
+
+        Returns:
+            ``(dx, dy)`` in device counts.
+
+        Example:
+            >>> PointerDeltaAccumulator().delta_take()
+            (0, 0)
+        """
+        with self._lock:
+            dx: int = self._dx
+            dy: int = self._dy
+            self._dx = 0
+            self._dy = 0
+        return dx, dy
+
+
 class PointerState:
     """The daemon's estimate of the pointer position.
 
@@ -388,6 +445,7 @@ class InputDeviceManager:
             height: Screen height in pixels, or None if unknown.
         """
         self._pointerState: PointerState = PointerState(width=width, height=height)
+        self._pointerDelta: PointerDeltaAccumulator = PointerDeltaAccumulator()
         self._modifierState: ModifierState = ModifierState()
         self._eventQueue: InputEventQueue = InputEventQueue(maxEvents=EVENT_QUEUE_CAPACITY)
         self._registry: DeviceRegistry = DeviceRegistry(devicePaths)
@@ -413,6 +471,18 @@ class InputDeviceManager:
             (960, 540)
         """
         return self._pointerState.position_get()
+
+    def pointerDelta_take(self) -> tuple[int, int]:
+        """Return device motion collected since the last call, and reset it.
+
+        Returns:
+            ``(dx, dy)`` in device counts.
+
+        Example:
+            >>> manager.pointerDelta_take()  # doctest: +SKIP
+            (4, -2)
+        """
+        return self._pointerDelta.delta_take()
 
     def pointerPosition_set(self, x: int, y: int) -> None:
         """Reset the estimated pointer position.
@@ -691,10 +761,12 @@ class InputDeviceManager:
             if not self._pointerTrackingSourceEligible_check(device.fd):
                 return
             self._pointerState.delta_apply(event.value, 0)
+            self._pointerDelta.delta_add(event.value, 0)
         elif event.code == ecodes.REL_Y:
             if not self._pointerTrackingSourceEligible_check(device.fd):
                 return
             self._pointerState.delta_apply(0, event.value)
+            self._pointerDelta.delta_add(0, event.value)
         elif event.code in (
             ecodes.REL_WHEEL,
             ecodes.REL_HWHEEL,
@@ -802,12 +874,14 @@ class InputDeviceManager:
         y: int
         if event.code == ecodes.ABS_X:
             x = int((event.value - absinfo.min) * (width - 1) / (absinfo.max - absinfo.min))
-            _, y = self._pointerState.position_get()
+            previousX, y = self._pointerState.position_get()
             self._pointerState.position_set(x, y)
+            self._pointerDelta.delta_add(x - previousX, 0)
         else:
             y = int((event.value - absinfo.min) * (height - 1) / (absinfo.max - absinfo.min))
-            x, _ = self._pointerState.position_get()
+            x, previousY = self._pointerState.position_get()
             self._pointerState.position_set(x, y)
+            self._pointerDelta.delta_add(0, y - previousY)
 
     def _event_record(self, record: InputEventRecord) -> None:
         """Queue one captured event for the next ``input_events_read``.
@@ -1276,6 +1350,7 @@ class WaylandHelperDaemon:
             COMMAND_HELLO: self._cmdHello_handle,
             COMMAND_SCREEN_GEOMETRY_GET: self._cmdScreenGeometryGet_handle,
             COMMAND_POINTER_POSITION_GET: self._cmdPointerPositionGet_handle,
+            COMMAND_POINTER_DELTA_READ: self._cmdPointerDeltaRead_handle,
             COMMAND_CURSOR_POSITION_SET: self._cmdCursorPositionSet_handle,
             COMMAND_POINTER_GRAB: self._cmdPointerGrab_handle,
             COMMAND_POINTER_UNGRAB: self._cmdPointerUngrab_handle,
@@ -1329,6 +1404,20 @@ class WaylandHelperDaemon:
         y: int
         x, y = self._deviceManager.pointerPosition_get()
         return {"x": x, "y": y}
+
+    def _cmdPointerDeltaRead_handle(self, payload: Mapping[str, object]) -> DeltaWire:
+        """Report device motion collected since the last read, and reset it.
+
+        Args:
+            payload: Request payload. Not used.
+
+        Returns:
+            The collected ``dx`` and ``dy`` in device counts.
+        """
+        dx: int
+        dy: int
+        dx, dy = self._deviceManager.pointerDelta_take()
+        return {"dx": dx, "dy": dy}
 
     def _cmdCursorPositionSet_handle(self, payload: Mapping[str, object]) -> dict[str, object]:
         """Move the cursor and reset the pointer estimate to match.

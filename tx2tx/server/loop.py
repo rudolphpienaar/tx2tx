@@ -1,7 +1,8 @@
 """The server's polling loop, one tick at a time.
 
-Each tick services the network, samples the pointer, and hands the sample to
-the rules for the current context. The loop then sleeps for the configured
+Each tick services the network and runs the rules for the current context:
+edge detection on the sampled pointer in ``CENTER``, relative motion and
+event forwarding while a client has control. The loop then sleeps for the configured
 poll interval. With no client connected there is nothing to hand control to,
 so the pointer is not even sampled.
 
@@ -66,14 +67,14 @@ def loopTick_process(session: ServerSession) -> None:
         _pollInterval_sleep(session)
         return
 
-    position: Position = session.pointerTracker.position_query()
-    velocity: float = session.pointerTracker.velocity_calculate()
-    _pointerTelemetry_log(session, position, velocity)
-
     if session.state.context != ScreenContext.CENTER:
-        remoteContext_process(session, position, velocity)
-    elif not _centerJumpHotkey_process(session, position):
-        centerContext_process(session, position, velocity)
+        remoteContext_process(session)
+    else:
+        position: Position = session.pointerTracker.position_query()
+        velocity: float = session.pointerTracker.velocity_calculate()
+        _pointerTelemetry_log(session, position, velocity)
+        if not _centerJumpHotkey_process(session):
+            centerContext_process(session, position, velocity)
 
     _pollInterval_sleep(session)
 
@@ -143,12 +144,11 @@ def _pointerTelemetry_log(session: ServerSession, position: Position, velocity: 
         logger.debug("[EDGE] pos=(%s,%s) vel=%.1f", position.x, position.y, velocity)
 
 
-def _centerJumpHotkey_process(session: ServerSession, position: Position) -> bool:
+def _centerJumpHotkey_process(session: ServerSession) -> bool:
     """Look for a jump-hotkey sequence while the local desktop has control.
 
     Args:
         session: Running server.
-        position: Pointer position sampled this tick.
 
     Returns:
         True if a sequence completed and its action was applied, in which
@@ -167,7 +167,7 @@ def _centerJumpHotkey_process(session: ServerSession, position: Position) -> boo
     if scan.action is None:
         return False
 
-    jumpHotkeyAction_apply(session, scan.action, position)
+    jumpHotkeyAction_apply(session, scan.action)
     return True
 
 

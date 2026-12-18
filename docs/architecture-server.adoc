@@ -21,7 +21,7 @@ server/main.py          server_run: build session, run loop, tear down
        -> transitions.py   enter / work in / leave a remote context
             -> hotkey.py      jump-hotkey sequence filter
             -> keys.py        key-name tables, panic-key and hotkey bindings
-            -> placement.py   pure geometry (parking, re-entry, return test)
+            -> placement.py   pure geometry (virtual pointer, entry, return)
        -> network.py       TCP listener and client connections
 
 session.py              ServerSession (resources + state)
@@ -49,18 +49,33 @@ Within `remoteContext_process`:
 
 [source,text]
 ----
-resolve the client for the context   (none -> revert)
-return boundary reached?             (yes  -> hide remote cursor, revert)
-send pointer position if it moved    (send failed -> revert)
+resolve the client for the context     (none -> revert)
+read local mouse motion (dx, dy)       (backend failure -> revert)
+move the virtual pointer, clamped to the client's screen
+pushed far enough past the facing edge? (yes -> hide remote cursor, revert)
+send the virtual pointer if it moved   (send failed -> revert)
 read captured events
-  jump hotkey completed?             (yes  -> apply action)
-  panic key pressed?                 (yes  -> revert)
-  forward key and button events      (send failed -> revert)
+  jump hotkey completed?               (yes  -> apply action)
+  panic key pressed?                   (yes  -> revert)
+  forward key and button events        (send failed -> revert)
 ----
+
+=== Relative Motion
+
+While a client has control, the server does not mirror its own cursor. It keeps a _virtual pointer_ in the client's pixel space, sized from the screen dimensions the client reports in its hello, and moves it by the motion of the local mouse. One pixel of mouse motion is one pixel on the client, whatever the two resolutions are.
+
+The local pointer is hidden and parked at the centre of the server's screen. `DisplayBackend.pointerDelta_read` reports motion since the previous tick:
+
+- X11 measures the pointer's distance from the parking position and warps it back, so no screen edge is ever reached.
+- Wayland asks the helper for raw device motion (`pointer_delta_read`), so no compositor pointer query is involved while a client has control.
+
+The virtual pointer enters on the client's edge that faces the server, at the proportional height of the crossing. Motion that would carry it back past that edge is counted as _push_; `RETURN_PUSH_PX` consecutive pixels of push, no sooner than `REMOTE_RETURN_GUARD_SECONDS` after entering, returns control to the local desktop. The other three edges are walls.
+
+The wire format is unchanged: the pointer travels as fractions of the client's screen (`norm_x`, `norm_y`), which the client multiplies by its own size.
 
 == 5. State Ownership
 
-`ServerState` is a plain dataclass owned by the session. It records the current context, when the server last switched each way, the last pointer position sent, the active client's name and how far a jump-hotkey sequence has progressed. Tests create their own instance; nothing is shared between tests or between sessions.
+`ServerState` is a plain dataclass owned by the session. It records the current context, when the server last switched each way, the active client's name and screen size, the virtual pointer on that screen and how far a jump-hotkey sequence has progressed. Tests create their own instance; nothing is shared between tests or between sessions.
 
 == 6. Transition and Recovery Semantics
 
@@ -69,7 +84,7 @@ read captured events
 [source,text]
 ----
 CENTER --(edge crossing / jump hotkey)--> REMOTE
-REMOTE --(return boundary / panic key / jump hotkey / failure)--> CENTER
+REMOTE --(push past facing edge / panic key / jump hotkey / failure)--> CENTER
 ----
 
 == 7. Handshake and Identity Semantics

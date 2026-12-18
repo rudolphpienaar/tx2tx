@@ -47,6 +47,7 @@ from tx2tx.common.types import EventType, KeyEvent, MouseEvent
 COMMAND_HELLO: str = "hello"
 COMMAND_SCREEN_GEOMETRY_GET: str = "screen_geometry_get"
 COMMAND_POINTER_POSITION_GET: str = "pointer_position_get"
+COMMAND_POINTER_DELTA_READ: str = "pointer_delta_read"
 COMMAND_CURSOR_POSITION_SET: str = "cursor_position_set"
 COMMAND_POINTER_GRAB: str = "pointer_grab"
 COMMAND_POINTER_UNGRAB: str = "pointer_ungrab"
@@ -140,6 +141,23 @@ class PositionWire(TypedDict):
 
     x: int
     y: int
+
+
+class DeltaWire(TypedDict):
+    """Result of ``pointer_delta_read``.
+
+    Attributes:
+        dx: Horizontal device motion since the last read, positive rightward.
+        dy: Vertical device motion since the last read, positive downward.
+
+    Example:
+        >>> delta: DeltaWire = {"dx": 4, "dy": -2}
+        >>> delta["dx"]
+        4
+    """
+
+    dx: int
+    dy: int
 
 
 class GrabWire(TypedDict, total=False):
