@@ -1,5 +1,4 @@
-"""
-Server CLI argument parser construction.
+"""Server CLI argument parser construction.
 
 This module owns server-specific argument-parser definition so runtime policy
 code remains focused on execution behavior rather than CLI schema setup.
@@ -13,16 +12,15 @@ from tx2tx import BUILD_LABEL
 
 __all__ = [
     "arguments_parse",
-    "parser_create",
     "coreArgs_populate",
-    "waylandArgs_populate",
     "identityArgs_populate",
+    "parser_create",
+    "waylandArgs_populate",
 ]
 
 
 def arguments_parse() -> argparse.Namespace:
-    """
-    Parse server command-line arguments.
+    """Parse server command-line arguments.
 
     Returns:
         Parsed argparse namespace for server startup.
@@ -32,8 +30,7 @@ def arguments_parse() -> argparse.Namespace:
 
 
 def parser_create() -> argparse.ArgumentParser:
-    """
-    Create fully populated server argument parser.
+    """Create fully populated server argument parser.
 
     Returns:
         Configured argument parser.
@@ -49,8 +46,7 @@ def parser_create() -> argparse.ArgumentParser:
 
 
 def coreArgs_populate(parser: argparse.ArgumentParser) -> None:
-    """
-    Populate backend-agnostic core server arguments.
+    """Populate backend-agnostic core server arguments.
 
     Args:
         parser: Target argument parser.
@@ -95,8 +91,7 @@ def coreArgs_populate(parser: argparse.ArgumentParser) -> None:
 
 
 def waylandArgs_populate(parser: argparse.ArgumentParser) -> None:
-    """
-    Populate Wayland-specific server arguments.
+    """Populate Wayland-specific server arguments.
 
     Args:
         parser: Target argument parser.
@@ -140,8 +135,7 @@ def waylandArgs_populate(parser: argparse.ArgumentParser) -> None:
 
 
 def identityArgs_populate(parser: argparse.ArgumentParser) -> None:
-    """
-    Populate identity and naming arguments.
+    """Populate identity and naming arguments.
 
     Args:
         parser: Target argument parser.

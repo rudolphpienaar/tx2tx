@@ -9,8 +9,7 @@ class _FakeRegistry:
     """Fake device registry for GrabRefCounter tests."""
 
     def pathForFd_get(self, _fd: int) -> str:
-        """
-        Return stable fake path.
+        """Return stable fake path.
 
         Args:
             _fd: Device file descriptor.
@@ -25,8 +24,7 @@ class _FakeDevice:
     """Fake input device with controllable grab/ungrab behavior."""
 
     def __init__(self, fd: int) -> None:
-        """
-        Initialize fake device.
+        """Initialize fake device.
 
         Args:
             fd: Fake file descriptor.
@@ -41,8 +39,7 @@ class _FakeDevice:
         self.grab_calls += 1
 
     def ungrab(self) -> None:
-        """
-        Record ungrab call or raise when configured.
+        """Record ungrab call or raise when configured.
 
         Raises:
             RuntimeError: When configured to fail.
@@ -56,8 +53,7 @@ class TestGrabRefCounter:
     """Tests for refcounted grab/ungrab lifecycle handling."""
 
     def test_ungrab_failure_clears_stale_refcount(self) -> None:
-        """
-        Ungrab failure should clear local refcount for recovery.
+        """Ungrab failure should clear local refcount for recovery.
 
         After a failed ungrab, next grab must attempt a real kernel grab
         instead of returning `already_grabbed` from stale userspace state.

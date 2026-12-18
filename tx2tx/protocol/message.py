@@ -1,9 +1,11 @@
 """Network protocol messages for tx2tx communication"""
 
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict
+from typing import Any
 
 from tx2tx.common.types import (
     Direction,
@@ -34,15 +36,14 @@ class Message:
     """Base protocol message"""
 
     msg_type: MessageType
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
 
     def json_serialize(self) -> str:
-        """
-        Serialize message to JSON string
-        
+        """Serialize message to JSON string
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -50,13 +51,12 @@ class Message:
         return json.dumps(data)
 
     @staticmethod
-    def json_deserialize(data: str) -> "Message":
-        """
-        Deserialize message from JSON string
-        
+    def json_deserialize(data: str) -> Message:
+        """Deserialize message from JSON string
+
         Args:
             data: JSON string
-        
+
         Returns:
             Deserialized Message object
         """
@@ -76,15 +76,14 @@ class MessageBuilder:
         screen_height: int | None = None,
         client_name: str | None = None,
     ) -> Message:
-        """
-        Create hello/handshake message
-        
+        """Create hello/handshake message
+
         Args:
             version: version value.
             screen_width: screen_width value.
             screen_height: screen_height value.
             client_name: client_name value.
-        
+
         Returns:
             Result value.
         """
@@ -99,13 +98,12 @@ class MessageBuilder:
 
     @staticmethod
     def screenInfoMessage_create(width: int, height: int) -> Message:
-        """
-        Create screen info message
-        
+        """Create screen info message
+
         Args:
             width: width value.
             height: height value.
-        
+
         Returns:
             Result value.
         """
@@ -114,12 +112,11 @@ class MessageBuilder:
 
     @staticmethod
     def screenEnterMessage_create(transition: ScreenTransition) -> Message:
-        """
-        Create screen enter message
-        
+        """Create screen enter message
+
         Args:
             transition: transition value.
-        
+
         Returns:
             Result value.
         """
@@ -135,12 +132,11 @@ class MessageBuilder:
 
     @staticmethod
     def screenLeaveMessage_create(transition: ScreenTransition) -> Message:
-        """
-        Create screen leave message
-        
+        """Create screen leave message
+
         Args:
             transition: transition value.
-        
+
         Returns:
             Result value.
         """
@@ -156,16 +152,15 @@ class MessageBuilder:
 
     @staticmethod
     def mouseEventMessage_create(event: MouseEvent) -> Message:
-        """
-        Create mouse event message
-        
+        """Create mouse event message
+
         Args:
             event: event value.
-        
+
         Returns:
             Result value.
         """
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "event_type": event.event_type.value,
         }
 
@@ -187,17 +182,16 @@ class MessageBuilder:
 
     @staticmethod
     def keyEventMessage_create(event: KeyEvent) -> Message:
-        """
-        Create keyboard event message
-        
+        """Create keyboard event message
+
         Args:
             event: event value.
-        
+
         Returns:
             Result value.
         """
         """Create keyboard event message"""
-        payload: Dict[str, Any] = {"event_type": event.event_type.value, "keycode": event.keycode}
+        payload: dict[str, Any] = {"event_type": event.event_type.value, "keycode": event.keycode}
         if event.keysym is not None:
             payload["keysym"] = event.keysym
 
@@ -205,12 +199,11 @@ class MessageBuilder:
 
     @staticmethod
     def keepaliveMessage_create() -> Message:
-        """
-        Create keepalive message
-        
+        """Create keepalive message
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -219,12 +212,11 @@ class MessageBuilder:
 
     @staticmethod
     def errorMessage_create(error: str) -> Message:
-        """
-        Create error message
-        
+        """Create error message
+
         Args:
             error: error value.
-        
+
         Returns:
             Result value.
         """
@@ -237,18 +229,14 @@ class MessageParser:
 
     @staticmethod
     def mouseEvent_parse(msg: Message) -> MouseEvent:
-        """
-        Parse mouse event from message
-        
-        
-        
-        
+        """Parse mouse event from message
+
         Deserializes mouse event from protocol. Handles both normalized coordinates
         (norm_x, norm_y) and pixel coordinates (x, y).
-        
+
         Args:
             msg: Protocol message
-        
+
         Returns:
             MouseEvent object
         """
@@ -274,12 +262,11 @@ class MessageParser:
 
     @staticmethod
     def keyEvent_parse(msg: Message) -> KeyEvent:
-        """
-        Parse key event from message
-        
+        """Parse key event from message
+
         Args:
             msg: Protocol message
-        
+
         Returns:
             KeyEvent object
         """
@@ -292,12 +279,11 @@ class MessageParser:
 
     @staticmethod
     def screenTransition_parse(msg: Message) -> ScreenTransition:
-        """
-        Parse screen transition from message
-        
+        """Parse screen transition from message
+
         Args:
             msg: Protocol message
-        
+
         Returns:
             ScreenTransition object
         """

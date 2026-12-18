@@ -13,8 +13,7 @@ class TestRemoteTargetRouting:
     """Tests for REMOTE target resolution when switching contexts."""
 
     def teardown_method(self) -> None:
-        """
-        Reset global server state after each test.
+        """Reset global server state after each test.
 
         Returns:
             None.
@@ -22,8 +21,7 @@ class TestRemoteTargetRouting:
         server_state.reset()
 
     def test_context_target_overrides_stale_active_target(self) -> None:
-        """
-        Context mapping must override stale cached target name.
+        """Context mapping must override stale cached target name.
 
         Returns:
             None.
@@ -45,8 +43,7 @@ class TestRemoteTargetRouting:
         assert server_state.active_remote_client_name == "tabmux"
 
     def test_context_target_populates_empty_active_target(self) -> None:
-        """
-        Context mapping should seed cached active target when unset.
+        """Context mapping should seed cached active target when unset.
 
         Returns:
             None.
@@ -68,8 +65,7 @@ class TestRemoteTargetRouting:
         assert server_state.active_remote_client_name == "penguin"
 
     def test_fallback_to_active_target_when_context_unmapped(self) -> None:
-        """
-        Cached target should be used if current context has no configured client.
+        """Cached target should be used if current context has no configured client.
 
         Returns:
             None.

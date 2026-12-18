@@ -1,5 +1,4 @@
-"""
-GNOME truth-bridge pointer provider.
+"""GNOME truth-bridge pointer provider.
 
 This provider reads compositor-authoritative pointer telemetry from a local
 Unix stream socket produced by a GNOME Shell extension bridge. The bridge emits
@@ -29,8 +28,7 @@ class _PointerSample:
 
 
 class GnomeTruthBridgePointerProvider:
-    """
-    Read pointer coordinates from GNOME truth-bridge Unix socket.
+    """Read pointer coordinates from GNOME truth-bridge Unix socket.
 
     The provider keeps one open connection, consumes all currently-available
     frames, and returns the newest fresh sample. Frames older than the staleness
@@ -43,8 +41,7 @@ class GnomeTruthBridgePointerProvider:
         stale_after_seconds: float = 0.25,
         connect_timeout_seconds: float = 0.1,
     ) -> None:
-        """
-        Initialize bridge provider.
+        """Initialize bridge provider.
 
         Args:
             socket_path:
@@ -63,8 +60,7 @@ class GnomeTruthBridgePointerProvider:
         self._warned: bool = False
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """
-        Return current pointer coordinates from bridge stream.
+        """Return current pointer coordinates from bridge stream.
 
         Returns:
             `(x, y)` pointer coordinates.
@@ -77,8 +73,7 @@ class GnomeTruthBridgePointerProvider:
         return x_value, y_value
 
     def pointerPositionWithAge_get(self) -> tuple[int, int, float]:
-        """
-        Return current pointer coordinates and sample age from bridge stream.
+        """Return current pointer coordinates and sample age from bridge stream.
 
         Returns:
             `(x, y, sample_age_seconds)`.
@@ -100,8 +95,7 @@ class GnomeTruthBridgePointerProvider:
         return self._latest_sample.x, self._latest_sample.y, sample_age
 
     def fallback_log(self, error: Exception) -> None:
-        """
-        Emit one-time warning when backend must fall back to helper telemetry.
+        """Emit one-time warning when backend must fall back to helper telemetry.
 
         Args:
             error:
@@ -122,8 +116,7 @@ class GnomeTruthBridgePointerProvider:
         self._buffer = ""
 
     def _connectionEnsure_establish(self) -> None:
-        """
-        Ensure socket connection is established.
+        """Ensure socket connection is established.
 
         Raises:
             RuntimeError:
@@ -150,8 +143,7 @@ class GnomeTruthBridgePointerProvider:
         self._warned = False
 
     def _framesAvailable_consume(self) -> None:
-        """
-        Consume all currently available bridge frames without blocking.
+        """Consume all currently available bridge frames without blocking.
 
         Raises:
             RuntimeError:
@@ -176,8 +168,7 @@ class GnomeTruthBridgePointerProvider:
             self._bufferLines_parse()
 
     def _bufferLines_parse(self) -> None:
-        """
-        Parse complete newline-delimited JSON frames in internal buffer.
+        """Parse complete newline-delimited JSON frames in internal buffer.
 
         Raises:
             RuntimeError:
@@ -192,8 +183,7 @@ class GnomeTruthBridgePointerProvider:
 
     @staticmethod
     def _frameSample_parse(frame_json: str) -> _PointerSample:
-        """
-        Parse one JSON frame into immutable pointer sample.
+        """Parse one JSON frame into immutable pointer sample.
 
         Args:
             frame_json:

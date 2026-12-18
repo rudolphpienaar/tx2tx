@@ -24,8 +24,7 @@ class KeyboardProbe:
     """Probe that grabs keyboard devices and streams captured key events."""
 
     def __init__(self, config: ProbeConfig) -> None:
-        """
-        Initialize keyboard probe.
+        """Initialize keyboard probe.
 
         Args:
             config: Probe runtime configuration.
@@ -36,8 +35,7 @@ class KeyboardProbe:
         self._start_time_monotonic: float = time.monotonic()
 
     def signalHandle_requestStop(self, signum: int, _frame) -> None:
-        """
-        Request clean shutdown on POSIX signal.
+        """Request clean shutdown on POSIX signal.
 
         Args:
             signum: Received signal number.
@@ -47,8 +45,7 @@ class KeyboardProbe:
         self._running = False
 
     def run(self) -> int:
-        """
-        Start probe loop.
+        """Start probe loop.
 
         Returns:
             Process exit code.
@@ -102,8 +99,7 @@ class KeyboardProbe:
         return 0
 
     def _timeoutExceeded_check(self) -> bool:
-        """
-        Check whether probe runtime exceeded configured timeout.
+        """Check whether probe runtime exceeded configured timeout.
 
         Returns:
             True when timeout has elapsed, otherwise False.
@@ -116,9 +112,7 @@ class KeyboardProbe:
         return elapsed_sec >= timeout_sec
 
     def shutdown(self) -> None:
-        """
-        Release keyboard grab and close helper connection.
-        """
+        """Release keyboard grab and close helper connection."""
         try:
             _ = self._helper.keyboard_ungrab()
         except Exception:
@@ -127,8 +121,7 @@ class KeyboardProbe:
 
 
 def arguments_parse() -> ProbeConfig:
-    """
-    Parse CLI arguments into probe configuration.
+    """Parse CLI arguments into probe configuration.
 
     Returns:
         Parsed probe configuration.
@@ -162,8 +155,7 @@ def arguments_parse() -> ProbeConfig:
 
 
 def main() -> int:
-    """
-    CLI entrypoint for keyboard probe.
+    """CLI entrypoint for keyboard probe.
 
     Returns:
         Exit code.

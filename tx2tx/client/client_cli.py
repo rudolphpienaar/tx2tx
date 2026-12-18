@@ -1,5 +1,4 @@
-"""
-Client CLI parsing and server-address validation policies.
+"""Client CLI parsing and server-address validation policies.
 
 This module contains only argument parsing and server address parsing logic
 for the tx2tx client runtime.
@@ -15,8 +14,7 @@ __all__ = ["arguments_parse", "serverAddress_parse"]
 
 
 def arguments_parse() -> argparse.Namespace:
-    """
-    Parse client command-line arguments.
+    """Parse client command-line arguments.
 
     Returns:
         Parsed client CLI namespace.
@@ -84,8 +82,7 @@ def arguments_parse() -> argparse.Namespace:
 
 
 def serverAddress_parse(server: str) -> tuple[str, int]:
-    """
-    Parse `host:port` server address string.
+    """Parse `host:port` server address string.
 
     Args:
         server:

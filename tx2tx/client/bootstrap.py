@@ -23,8 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 def configWithSettings_load(args: argparse.Namespace) -> Config:
-    """
-    Load client config and initialize settings.
+    """Load client config and initialize settings.
 
     Args:
         args: Parsed CLI args.
@@ -49,8 +48,7 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
 
 
 def loggingWithConfig_setup(args: argparse.Namespace, config: Config, logging_setup_func) -> None:
-    """
-    Setup client logging from config and optional CLI override.
+    """Setup client logging from config and optional CLI override.
 
     Args:
         args: Parsed CLI args.
@@ -62,8 +60,7 @@ def loggingWithConfig_setup(args: argparse.Namespace, config: Config, logging_se
 
 
 def serverAddressWithConfig_parse(config: Config, server_address_parse_func) -> tuple[str, int]:
-    """
-    Parse and validate server address from config.
+    """Parse and validate server address from config.
 
     Args:
         config: Loaded config.
@@ -83,8 +80,7 @@ def serverAddressWithConfig_parse(config: Config, server_address_parse_func) -> 
 
 
 def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ClientBackendOptions:
-    """
-    Resolve client backend options from args/config.
+    """Resolve client backend options from args/config.
 
     Args:
         args: Parsed CLI args.
@@ -107,8 +103,7 @@ def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ClientBa
 
 
 def displayConnection_establish(display_manager: DisplayBackend) -> Screen:
-    """
-    Establish display backend connection.
+    """Establish display backend connection.
 
     Args:
         display_manager: Display backend.
@@ -129,8 +124,7 @@ def displayConnection_establish(display_manager: DisplayBackend) -> Screen:
 def softwareCursor_create(
     args: argparse.Namespace, backend_name: str, display_manager: DisplayBackend
 ) -> SoftwareCursor | None:
-    """
-    Create software cursor when requested and supported.
+    """Create software cursor when requested and supported.
 
     Args:
         args: Parsed CLI args.
@@ -164,8 +158,7 @@ def clientSession_run(
     software_cursor: SoftwareCursor | None,
     reconnect_enabled: bool,
 ) -> None:
-    """
-    Establish session and run message loop.
+    """Establish session and run message loop.
 
     Args:
         network: Client network transport.

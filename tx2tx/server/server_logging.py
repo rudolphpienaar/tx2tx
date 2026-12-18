@@ -1,5 +1,4 @@
-"""
-Server logging configuration helpers.
+"""Server logging configuration helpers.
 
 This module owns runtime logging setup for the server process, including
 version-tagged formatting and optional file handler wiring.
@@ -12,14 +11,13 @@ import logging
 from tx2tx import BUILD_LABEL
 
 __all__ = [
-    "logging_setup",
     "logFormatWithVersion_get",
+    "logging_setup",
 ]
 
 
 def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
-    """
-    Configure logging handlers and version-tagged format string.
+    """Configure logging handlers and version-tagged format string.
 
     Args:
         level:
@@ -42,8 +40,7 @@ def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
 
 
 def logFormatWithVersion_get(log_format: str) -> str:
-    """
-    Inject runtime version tag into timestamped log format.
+    """Inject runtime version tag into timestamped log format.
 
     Args:
         log_format:

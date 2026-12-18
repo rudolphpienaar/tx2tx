@@ -1,5 +1,4 @@
-"""
-Server runtime coordinator.
+"""Server runtime coordinator.
 
 This module orchestrates end-to-end server startup and main-loop execution.
 It composes configuration loading, backend wiring, pointer/network
@@ -10,8 +9,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Protocol
 
 from tx2tx import BUILD_LABEL
 from tx2tx.common.config import Config
@@ -98,8 +98,7 @@ LoggingSetupProtocol = Callable[[str, str, str | None], None]
 
 @dataclass
 class ServerRunCallbacks:
-    """
-    Callback bundle used by server runtime coordinator.
+    """Callback bundle used by server runtime coordinator.
 
     Attributes:
         panicKeyConfig_parse:
@@ -120,8 +119,7 @@ class ServerRunCallbacks:
 
 @dataclass
 class RuntimeResources:
-    """
-    Runtime resources required by polling loop.
+    """Runtime resources required by polling loop.
 
     Attributes:
         config:
@@ -170,8 +168,7 @@ def server_run(
     runtime_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Execute server startup and polling-loop lifecycle.
+    """Execute server startup and polling-loop lifecycle.
 
     Args:
         args:
@@ -193,8 +190,7 @@ def runtimeResources_initialize(
     callbacks: ServerRunCallbacks,
     logger: LoggerProtocol,
 ) -> RuntimeResources:
-    """
-    Initialize all runtime resources required for server loop.
+    """Initialize all runtime resources required for server loop.
 
     Args:
         args:
@@ -251,8 +247,7 @@ def runtimeResources_initialize(
 
 
 def startupConfiguration_log(config: Config, logger: LoggerProtocol) -> None:
-    """
-    Emit startup configuration telemetry.
+    """Emit startup configuration telemetry.
 
     Args:
         config:
@@ -284,8 +279,7 @@ def backendDisplay_initialize(
     config: Config,
     logger: LoggerProtocol,
 ) -> tuple[DisplayBackend, InputCapturer, Screen, bool]:
-    """
-    Initialize backend components and display connection.
+    """Initialize backend components and display connection.
 
     Args:
         args:
@@ -333,8 +327,7 @@ def waylandCalibration_apply(
     wayland_calibrate: bool,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Apply optional Wayland helper calibration warp at startup.
+    """Apply optional Wayland helper calibration warp at startup.
 
     Args:
         display_manager:
@@ -369,8 +362,7 @@ def pointerTracker_initialize(
     config: Config,
     logger: LoggerProtocol,
 ) -> PointerTracker:
-    """
-    Create pointer tracker with configured thresholds.
+    """Create pointer tracker with configured thresholds.
 
     Args:
         display_manager:
@@ -396,8 +388,7 @@ def pointerTracker_initialize(
 
 
 def clientPosition_validate(config: Config, logger: LoggerProtocol) -> None:
-    """
-    Validate configured client-position token.
+    """Validate configured client-position token.
 
     Args:
         config:
@@ -419,8 +410,7 @@ def runtimeLoop_run(
     runtime_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Run server network lifecycle and polling loop.
+    """Run server network lifecycle and polling loop.
 
     Args:
         resources:

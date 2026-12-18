@@ -1,5 +1,4 @@
-"""
-tx2tx server runtime orchestration and transition policy.
+"""tx2tx server runtime orchestration and transition policy.
 
 This module defines the server-side runtime behavior for mixed-display input
 sharing. It is responsible for:
@@ -20,11 +19,12 @@ Compatibility API:
 All other symbols are internal runtime wiring helpers or policy adapters.
 """
 
+from __future__ import annotations
+
 import argparse
+import logging
 from dataclasses import dataclass
 from functools import partial
-import logging
-from typing import Optional
 
 from tx2tx.common.config import Config
 from tx2tx.common.types import (
@@ -36,7 +36,14 @@ from tx2tx.common.types import (
 )
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent
 from tx2tx.input.pointer import PointerTracker
-from tx2tx.protocol.message import Message, MessageBuilder
+from tx2tx.protocol.message import Message
+from tx2tx.server import jump_hotkey_state as jumpHotkeyStatePolicy
+from tx2tx.server import recovery_state as recoveryStatePolicy
+from tx2tx.server import server_cli as serverCliPolicy
+from tx2tx.server import server_handshake as serverHandshakePolicy
+from tx2tx.server import server_logging as serverLoggingPolicy
+from tx2tx.server import server_runtime_coordinator as runtimeCoordinatorPolicy
+from tx2tx.server import transition_state as transitionPolicy
 from tx2tx.server.network import ClientConnection, ServerNetwork
 from tx2tx.server.runtime_loop import (
     JumpHotkeyAction,
@@ -45,16 +52,9 @@ from tx2tx.server.runtime_loop import (
     PollingLoopDependencies,
     pollingLoop_process,
 )
-from tx2tx.server.state import RuntimeStateProtocol, server_state
-from tx2tx.server import transition_state as transitionPolicy
-from tx2tx.server import jump_hotkey_state as jumpHotkeyStatePolicy
-from tx2tx.server import recovery_state as recoveryStatePolicy
-from tx2tx.server import server_cli as serverCliPolicy
-from tx2tx.server import server_handshake as serverHandshakePolicy
-from tx2tx.server import server_logging as serverLoggingPolicy
-from tx2tx.server import server_runtime_coordinator as runtimeCoordinatorPolicy
-from tx2tx.server.transition_state import TransitionCallbacks
 from tx2tx.server.server_runtime_coordinator import ServerRunCallbacks
+from tx2tx.server.state import RuntimeStateProtocol, server_state
+from tx2tx.server.transition_state import TransitionCallbacks
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +151,7 @@ DEFAULT_PANIC_KEYSYMS = {0xFF14, 0xFF13}  # Scroll_Lock, Pause
 
 @dataclass
 class JumpHotkeyRuntimeConfig:
-    """
-    Runtime-resolved jump hotkey configuration.
+    """Runtime-resolved jump hotkey configuration.
 
     Attributes:
         enabled: Whether jump hotkeys are enabled.
@@ -176,8 +175,7 @@ class JumpHotkeyRuntimeConfig:
 
 
 def panicKeyConfig_parse(config: Config) -> tuple[set[int], int]:
-    """
-    Parse panic-key configuration into executable runtime values.
+    """Parse panic-key configuration into executable runtime values.
 
     The panic key is a safety escape that forces immediate return to CENTER
     context when remote control becomes unstable or disconnected.
@@ -229,8 +227,7 @@ def panicKey_check(
     required_modifiers: int,
     current_modifiers: int,
 ) -> bool:
-    """
-    Evaluate input events for panic-key activation.
+    """Evaluate input events for panic-key activation.
 
     Panic activation is matched on key press events, with optional required
     modifiers. Event-local modifier state is preferred when available.
@@ -249,24 +246,22 @@ def panicKey_check(
         `True` when panic trigger is detected, otherwise `False`.
     """
     for event in events:
-        if isinstance(event, KeyEvent):
-            if event.event_type == EventType.KEY_PRESS:
-                # Use event-specific state if available, otherwise fallback
-                event_state = event.state if event.state is not None else current_modifiers
+        if isinstance(event, KeyEvent) and event.event_type == EventType.KEY_PRESS:
+            # Use event-specific state if available, otherwise fallback
+            event_state = event.state if event.state is not None else current_modifiers
 
-                # Check modifiers
-                if required_modifiers != 0:
-                    if (event_state & required_modifiers) != required_modifiers:
-                        continue
+            # Check modifiers
+            if required_modifiers != 0:
+                if (event_state & required_modifiers) != required_modifiers:
+                    continue
 
-                if event.keysym in panic_keysyms:
-                    return True
+            if event.keysym in panic_keysyms:
+                return True
     return False
 
 
 def keysymFromKeyName_get(key_name: str) -> int | None:
-    """
-    Resolve keysym integer from configured key name.
+    """Resolve keysym integer from configured key name.
 
     Args:
         key_name: Configured key name.
@@ -286,8 +281,7 @@ def keysymFromKeyName_get(key_name: str) -> int | None:
 
 
 def keycodeFallbacksFromKeyName_get(key_name: str) -> set[int]:
-    """
-    Resolve likely X11 keycode fallbacks for a configured key token.
+    """Resolve likely X11 keycode fallbacks for a configured key token.
 
     Args:
         key_name: Configured key token.
@@ -318,8 +312,7 @@ def keycodeFallbacksFromKeyName_get(key_name: str) -> set[int]:
 
 
 def prefixAltKeysymsFromKeyName_get(key_name: str) -> set[int]:
-    """
-    Resolve alternate keysyms accepted for jump prefix key.
+    """Resolve alternate keysyms accepted for jump prefix key.
 
     Args:
         key_name: Configured prefix key token.
@@ -335,8 +328,7 @@ def prefixAltKeysymsFromKeyName_get(key_name: str) -> set[int]:
 
 
 def jumpHotkeyConfig_parse(config: Config) -> JumpHotkeyRuntimeConfig:
-    """
-    Parse jump-hotkey config into runtime-resolved keysyms/modifiers.
+    """Parse jump-hotkey config into runtime-resolved keysyms/modifiers.
 
     Args:
         config: Loaded config.
@@ -359,7 +351,9 @@ def jumpHotkeyConfig_parse(config: Config) -> JumpHotkeyRuntimeConfig:
 
     prefix_keysym: int | None = keysymFromKeyName_get(jump_cfg.prefix_key)
     if prefix_keysym is None:
-        logger.warning("Unknown jump-hotkey prefix key '%s'; disabling jump hotkey", jump_cfg.prefix_key)
+        logger.warning(
+            "Unknown jump-hotkey prefix key '%s'; disabling jump hotkey", jump_cfg.prefix_key
+        )
         return JumpHotkeyRuntimeConfig(
             enabled=False,
             prefix_keysym=0,
@@ -432,8 +426,7 @@ def jumpHotkeyEvents_process(
     jump_hotkey: JumpHotkeyConfigProtocol,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
-    """
-    Process jump-hotkey prefix sequence and filter consumed key events.
+    """Process jump-hotkey prefix sequence and filter consumed key events.
 
     Args:
         input_events: Captured input events.
@@ -459,8 +452,7 @@ def state_revertToCenter(
     pointer_tracker: PointerTracker,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> None:
-    """
-    Emergency revert to CENTER context (restore input and cursor).
+    """Emergency revert to CENTER context (restore input and cursor).
 
     Args:
         display_manager:
@@ -485,8 +477,7 @@ def state_revertToCenter(
 
 
 def arguments_parse() -> argparse.Namespace:
-    """
-    Parse server command-line arguments.
+    """Parse server command-line arguments.
 
     Returns:
         Parsed argparse namespace for server startup.
@@ -494,9 +485,8 @@ def arguments_parse() -> argparse.Namespace:
     return serverCliPolicy.arguments_parse()
 
 
-def logging_setup(level: str, log_format: str, log_file: Optional[str]) -> None:
-    """
-    Configure logging handlers and version-tagged format string.
+def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
+    """Configure logging handlers and version-tagged format string.
 
     Args:
         level:
@@ -516,8 +506,7 @@ def logging_setup(level: str, log_format: str, log_file: Optional[str]) -> None:
 def clientMessage_handle(
     client: ClientConnection, message: Message, network: ServerNetwork
 ) -> None:
-    """
-    Handle one message received from a connected client.
+    """Handle one message received from a connected client.
 
     This handler resolves handshake metadata (name, screen dimensions),
     de-duplicates zombie clients by logical name, and applies control-plane
@@ -540,8 +529,7 @@ def clientMessage_handle(
 
 
 def transitionCallbacksWithState_create(runtime_state: RuntimeStateProtocol) -> TransitionCallbacks:
-    """
-    Create transition-policy callbacks bound to one runtime-state instance.
+    """Create transition-policy callbacks bound to one runtime-state instance.
 
     Args:
         runtime_state: Explicit runtime-state instance.
@@ -581,8 +569,7 @@ def remoteWarpEnforcement_apply(
     x11native: bool,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> bool:
-    """
-    Test seam and adapter for REMOTE warp-enforcement policy.
+    """Test seam and adapter for REMOTE warp-enforcement policy.
 
     Args:
         display_manager: Active display backend.
@@ -614,8 +601,7 @@ def remoteInputEvents_send(
     position: Position,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> None:
-    """
-    Test seam and adapter for REMOTE input-forwarding policy.
+    """Test seam and adapter for REMOTE input-forwarding policy.
 
     Args:
         network: Active server network.
@@ -659,8 +645,7 @@ def remoteContext_process(
     jump_hotkey: JumpHotkeyConfigProtocol,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> None:
-    """
-    Compatibility wrapper for one REMOTE-context processing step.
+    """Compatibility wrapper for one REMOTE-context processing step.
 
     Args:
         network: Active server network.
@@ -705,8 +690,7 @@ def stateRevertToCenterWithState_bound(
     pointer_tracker: PointerTracker,
     runtime_state: RuntimeStateProtocol,
 ) -> None:
-    """
-    Bind CENTER revert operation to explicit runtime state.
+    """Bind CENTER revert operation to explicit runtime state.
 
     Args:
         display_manager: Active display backend.
@@ -731,8 +715,7 @@ def remoteWarpEnforcementApplyWithState_bound(
     x11native: bool,
     runtime_state: RuntimeStateProtocol,
 ) -> bool:
-    """
-    Bind REMOTE warp enforcement operation to explicit runtime state.
+    """Bind REMOTE warp enforcement operation to explicit runtime state.
 
     Args:
         display_manager: Active display backend.
@@ -763,8 +746,7 @@ def remoteInputEventsSendWithState_bound(
     position: Position,
     runtime_state: RuntimeStateProtocol,
 ) -> None:
-    """
-    Bind REMOTE input forwarding operation to explicit runtime state.
+    """Bind REMOTE input forwarding operation to explicit runtime state.
 
     Args:
         network: Active server network.
@@ -798,8 +780,7 @@ def centerContextProcessWithState_bound(
     context_to_client: dict[ScreenContext, str],
     runtime_state: RuntimeStateProtocol,
 ) -> None:
-    """
-    Bind CENTER context processing to explicit runtime state.
+    """Bind CENTER context processing to explicit runtime state.
 
     Args:
         network: Active server network.
@@ -840,8 +821,7 @@ def remoteContextProcessWithState_bound(
     jump_hotkey: JumpHotkeyConfigProtocol,
     runtime_state: RuntimeStateProtocol,
 ) -> None:
-    """
-    Bind REMOTE context processing to explicit runtime state.
+    """Bind REMOTE context processing to explicit runtime state.
 
     Args:
         network: Active server network.
@@ -885,8 +865,7 @@ def jumpHotkeyEventsProcessWithState_bound(
     jump_hotkey: JumpHotkeyConfigProtocol,
     runtime_state: RuntimeStateProtocol,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
-    """
-    Bind jump-hotkey event parsing to explicit runtime state.
+    """Bind jump-hotkey event parsing to explicit runtime state.
 
     Args:
         input_events: Captured input events.
@@ -915,8 +894,7 @@ def jumpHotkeyActionApplyWithState_bound(
     context_to_client: dict[ScreenContext, str],
     runtime_state: RuntimeStateProtocol,
 ) -> bool:
-    """
-    Bind jump-hotkey action application to explicit runtime state.
+    """Bind jump-hotkey action application to explicit runtime state.
 
     Args:
         action: Requested jump-hotkey action.
@@ -963,8 +941,7 @@ def _process_polling_loop(
     die_on_disconnect: bool = False,
     runtime_state: RuntimeStateProtocol = server_state,
 ) -> None:
-    """
-    Bridge runtime policies into the polling-loop orchestrator.
+    """Bridge runtime policies into the polling-loop orchestrator.
 
     This adapter constructs callback/dependency bundles for
     `runtime_loop.pollingLoop_process`, preserving backward compatibility with
@@ -1038,8 +1015,7 @@ def _process_polling_loop(
 
 
 def server_run(args: argparse.Namespace) -> None:
-    """
-    Initialize and run the tx2tx server main loop.
+    """Initialize and run the tx2tx server main loop.
 
     Startup sequence:
     1. Load config and configure logging.

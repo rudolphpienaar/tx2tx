@@ -21,8 +21,7 @@ class TestJumpHotkeyConfigParse:
     """Tests for jumpHotkeyConfig_parse."""
 
     def test_parse_ctrl_slash_sequence(self) -> None:
-        """
-        Parse configured Ctrl+/ sequence with 0/1/2 actions.
+        """Parse configured Ctrl+/ sequence with 0/1/2 actions.
 
         Returns:
             None.
@@ -30,17 +29,17 @@ class TestJumpHotkeyConfigParse:
         config = cast(
             Config,
             SimpleNamespace(
-            server=SimpleNamespace(
-                jump_hotkey=SimpleNamespace(
-                    enabled=True,
-                    prefix_key="/",
-                    prefix_modifiers=["Ctrl"],
-                    timeout_ms=800,
-                    west_key="1",
-                    east_key="2",
-                    center_key="0",
+                server=SimpleNamespace(
+                    jump_hotkey=SimpleNamespace(
+                        enabled=True,
+                        prefix_key="/",
+                        prefix_modifiers=["Ctrl"],
+                        timeout_ms=800,
+                        west_key="1",
+                        east_key="2",
+                        center_key="0",
+                    )
                 )
-            )
             ),
         )
 
@@ -63,8 +62,7 @@ class TestJumpHotkeyEventsProcess:
     """Tests for jumpHotkeyEvents_process."""
 
     def teardown_method(self) -> None:
-        """
-        Reset global server state after each test.
+        """Reset global server state after each test.
 
         Returns:
             None.
@@ -72,8 +70,7 @@ class TestJumpHotkeyEventsProcess:
         server_state.reset()
 
     def test_prefix_then_west_action_on_release(self) -> None:
-        """
-        Ctrl+/ then 1 release should resolve WEST and consume keys.
+        """Ctrl+/ then 1 release should resolve WEST and consume keys.
 
         Returns:
             None.
@@ -112,8 +109,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == []
 
     def test_non_sequence_key_passthrough(self) -> None:
-        """
-        Unrelated key should pass through unchanged.
+        """Unrelated key should pass through unchanged.
 
         Returns:
             None.
@@ -140,8 +136,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == [key_event]
 
     def test_action_press_without_release_does_not_trigger(self) -> None:
-        """
-        Action key press alone should not trigger jump until release.
+        """Action key press alone should not trigger jump until release.
 
         Returns:
             None.
@@ -171,8 +166,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == []
 
     def test_ctrl_slash_control_char_prefix_matches(self) -> None:
-        """
-        Ctrl+/ control-char prefix (^_, 0x1f) should arm sequence.
+        """Ctrl+/ control-char prefix (^_, 0x1f) should arm sequence.
 
         Returns:
             None.
@@ -203,8 +197,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == []
 
     def test_keycode_fallback_matches_when_keysym_missing(self) -> None:
-        """
-        Keycode fallback should resolve action when keysym is missing.
+        """Keycode fallback should resolve action when keysym is missing.
 
         Returns:
             None.
@@ -235,8 +228,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == []
 
     def test_expired_arm_state_does_not_consume_action_key(self) -> None:
-        """
-        Expired armed state should not consume unrelated action press.
+        """Expired armed state should not consume unrelated action press.
 
         Returns:
             None.
@@ -270,8 +262,7 @@ class TestJumpHotkeyEventsProcess:
         assert filtered_events == [action_press_event]
 
     def test_prefix_then_keyboard_resync_action_on_release(self) -> None:
-        """
-        Ctrl+/ then k release should resolve keyboard re-sync action.
+        """Ctrl+/ then k release should resolve keyboard re-sync action.
 
         Returns:
             None.

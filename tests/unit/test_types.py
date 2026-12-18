@@ -1,7 +1,10 @@
 """Unit tests for common types (Position, NormalizedPoint, Screen)"""
 
+from __future__ import annotations
+
 import pytest
-from tx2tx.common.types import Position, NormalizedPoint, Screen
+
+from tx2tx.common.types import NormalizedPoint, Position, Screen
 
 
 class TestPosition:

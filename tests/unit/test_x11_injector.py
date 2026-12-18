@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
-from typing import cast
+from typing import Any, cast
 
 from tx2tx.common.types import EventType, KeyEvent
 from tx2tx.x11.injector import EventInjector
@@ -65,6 +64,7 @@ class _FakeDisplay:
         """Record sync calls."""
         self.sync_calls += 1
 
+
 class _FakeDisplayManager:
     """Fake display manager returning a fake display."""
 
@@ -80,9 +80,7 @@ class _FakeDisplayManager:
 class TestEventInjectorFocus:
     """Tests for pointer-window focus behavior during key injection."""
 
-    def test_key_event_focuses_pointer_child_window(
-        self, monkeypatch
-    ) -> None:
+    def test_key_event_focuses_pointer_child_window(self, monkeypatch) -> None:
         """Key injection should focus the pointer child window first."""
         child_window = _FakeWindow()
         fake_display = _FakeDisplay(child_window=child_window)
@@ -103,9 +101,7 @@ class TestEventInjectorFocus:
         assert fake_calls[0][2] == 38
         assert fake_display.sync_calls == 1
 
-    def test_key_event_without_pointer_child_still_injects(
-        self, monkeypatch
-    ) -> None:
+    def test_key_event_without_pointer_child_still_injects(self, monkeypatch) -> None:
         """Key injection should continue when pointer has no child window."""
         fake_display = _FakeDisplay(child_window=0)
         injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))

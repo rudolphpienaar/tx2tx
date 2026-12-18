@@ -1,15 +1,16 @@
+from __future__ import annotations
+
 import unittest
 from unittest.mock import MagicMock
-from tx2tx.server.network import ServerNetwork, ClientConnection
-from tx2tx.protocol.message import Message, MessageType, MessageBuilder
+
+from tx2tx.protocol.message import Message, MessageBuilder, MessageType
 from tx2tx.server.main import clientMessage_handle
+from tx2tx.server.network import ClientConnection, ServerNetwork
 
 
 class TestZombieClient(unittest.TestCase):
     def test_zombie_client_blackhole_repro(self):
-        """
-        Verify duplicate-name routing prefers the newest connection.
-        """
+        """Verify duplicate-name routing prefers the newest connection."""
         server = ServerNetwork("localhost", 0)
 
         # Create "Zombie" client
@@ -31,8 +32,7 @@ class TestZombieClient(unittest.TestCase):
         new_socket.sendall.assert_called()
 
     def test_zombie_cleanup(self):
-        """
-        Verify that clientMessage_handle disconnects existing clients
+        """Verify that clientMessage_handle disconnects existing clients
         with the same name when a new HELLO is received.
         """
         server = MagicMock(spec=ServerNetwork)

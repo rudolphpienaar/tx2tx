@@ -1,8 +1,12 @@
 """Unit tests for pointer tracking and boundary detection"""
 
-import pytest
+from __future__ import annotations
+
 import time
 from unittest.mock import Mock
+
+import pytest
+
 from tx2tx.common.settings import settings
 from tx2tx.common.types import Direction, Position, Screen
 from tx2tx.input.pointer import PointerTracker

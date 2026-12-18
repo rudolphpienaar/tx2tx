@@ -10,8 +10,7 @@ from tx2tx.wayland.gnome_truth_bridge import GnomeTruthBridgePointerProvider
 
 
 def test_pointerPositionWithAge_get_returnsFreshSample() -> None:
-    """
-    Provider should return latest non-stale sample coordinates.
+    """Provider should return latest non-stale sample coordinates.
 
     Returns:
         None.
@@ -36,8 +35,7 @@ def test_pointerPositionWithAge_get_returnsFreshSample() -> None:
 
 
 def test_pointerPosition_get_raisesOnStaleSample() -> None:
-    """
-    Provider should reject stale sample when threshold is exceeded.
+    """Provider should reject stale sample when threshold is exceeded.
 
     Returns:
         None.
@@ -58,8 +56,7 @@ def test_pointerPosition_get_raisesOnStaleSample() -> None:
 
 
 def test_frameSample_parse_rejectsMissingCoordinates() -> None:
-    """
-    Frame parser should reject payloads missing x/y keys.
+    """Frame parser should reject payloads missing x/y keys.
 
     Returns:
         None.

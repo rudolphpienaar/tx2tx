@@ -1,15 +1,19 @@
 """Unit tests for configuration loading and parsing"""
 
-import pytest
+from __future__ import annotations
+
 from pathlib import Path
+
+import pytest
+
 from tx2tx.common.config import (
+    ClientReconnectConfig,
     Config,
     ConfigLoader,
-    ServerConfig,
-    ClientReconnectConfig,
     JumpHotkeyConfig,
     NamedClientConfig,
     PanicKeyConfig,
+    ServerConfig,
 )
 
 

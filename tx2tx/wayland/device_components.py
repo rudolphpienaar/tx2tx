@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from collections import deque
-from typing import Any, Optional
+from typing import Any
 
 from evdev import InputDevice, ecodes
 
@@ -13,9 +13,8 @@ from evdev import InputDevice, ecodes
 class DeviceRegistry:
     """Discovers and classifies evdev devices for helper usage."""
 
-    def __init__(self, device_paths: Optional[list[str]]) -> None:
-        """
-        Initialize and classify input devices.
+    def __init__(self, device_paths: list[str] | None) -> None:
+        """Initialize and classify input devices.
 
         Args:
             device_paths: Optional explicit device paths.
@@ -28,7 +27,9 @@ class DeviceRegistry:
             device for device in self._devices if ecodes.EV_KEY in device.capabilities()
         ]
         self._typing_keyboard_devices: list[InputDevice] = [
-            device for device in self._keyboard_devices if self._deviceIsTypingKeyboard_check(device)
+            device
+            for device in self._keyboard_devices
+            if self._deviceIsTypingKeyboard_check(device)
         ]
         self._mouse_fds: set[int] = {device.fd for device in self._mouse_devices}
         self._keyboard_fds: set[int] = {device.fd for device in self._keyboard_devices}
@@ -62,8 +63,7 @@ class DeviceRegistry:
         return self._typing_keyboard_fds
 
     def pathForFd_get(self, fd: int) -> str:
-        """
-        Resolve device path for fd.
+        """Resolve device path for fd.
 
         Args:
             fd: Device file descriptor.
@@ -73,9 +73,8 @@ class DeviceRegistry:
         """
         return self._path_by_fd.get(fd, "unknown")
 
-    def _devices_open(self, device_paths: Optional[list[str]]) -> list[InputDevice]:
-        """
-        Open evdev devices.
+    def _devices_open(self, device_paths: list[str] | None) -> list[InputDevice]:
+        """Open evdev devices.
 
         Args:
             device_paths: Optional explicit device paths.
@@ -102,8 +101,7 @@ class DeviceRegistry:
         return devices
 
     def _deviceIsMouse_check(self, device: InputDevice) -> bool:
-        """
-        Determine whether device is pointer-like.
+        """Determine whether device is pointer-like.
 
         Args:
             device: Input device.
@@ -119,8 +117,7 @@ class DeviceRegistry:
         return ecodes.BTN_LEFT in key_caps or ecodes.BTN_RIGHT in key_caps
 
     def _deviceIsTypingKeyboard_check(self, device: InputDevice) -> bool:
-        """
-        Determine whether device is a typing keyboard.
+        """Determine whether device is a typing keyboard.
 
         Args:
             device: Input device.
@@ -137,8 +134,7 @@ class GrabRefCounter:
     """Tracks exclusive grab reference counts per device fd."""
 
     def __init__(self, registry: DeviceRegistry) -> None:
-        """
-        Initialize grab tracker.
+        """Initialize grab tracker.
 
         Args:
             registry: Device registry.
@@ -147,8 +143,7 @@ class GrabRefCounter:
         self._refcount_by_fd: dict[int, int] = {}
 
     def grab_apply(self, device: InputDevice) -> tuple[str, str]:
-        """
-        Apply refcounted grab.
+        """Apply refcounted grab.
 
         Args:
             device: Device to grab.
@@ -170,8 +165,7 @@ class GrabRefCounter:
             return "failed", path
 
     def ungrab_apply(self, device: InputDevice) -> tuple[str, str]:
-        """
-        Apply refcounted ungrab.
+        """Apply refcounted ungrab.
 
         Args:
             device: Device to ungrab.
@@ -198,8 +192,7 @@ class GrabRefCounter:
             return "failed", path
 
     def grabbed_check(self, fd: int) -> bool:
-        """
-        Check whether a device fd is currently grabbed.
+        """Check whether a device fd is currently grabbed.
 
         Args:
             fd: Device file descriptor.
@@ -219,8 +212,7 @@ class InputEventQueue:
         self._events: deque[dict[str, Any]] = deque(maxlen=max_events)
 
     def event_add(self, payload: dict[str, Any]) -> None:
-        """
-        Append an event payload.
+        """Append an event payload.
 
         Args:
             payload: Event payload.
@@ -229,8 +221,7 @@ class InputEventQueue:
             self._events.append(payload)
 
     def events_drain(self) -> list[dict[str, Any]]:
-        """
-        Drain all queued payloads.
+        """Drain all queued payloads.
 
         Returns:
             Collected payload list.
@@ -241,8 +232,7 @@ class InputEventQueue:
         return events
 
     def events_clear(self) -> None:
-        """
-        Clear all queued payloads.
+        """Clear all queued payloads.
 
         Returns:
             None.

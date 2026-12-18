@@ -1,8 +1,9 @@
 """Common types and data structures for tx2tx"""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
 
 
 class EventType(Enum):
@@ -44,18 +45,18 @@ class Position:
     y: int
 
     def bounds_check(self, width: int, height: int) -> bool:
-        """
-        Check if position is within given bounds
-        
+        """Check if position is within given bounds
+
         Args:
             width: width value.
             height: height value.
-        
+
         Returns:
             Result value.
         """
         """Check if position is within given bounds"""
         return 0 <= self.x < width and 0 <= self.y < height
+
 
 @dataclass(frozen=True)
 class NormalizedPoint:
@@ -72,12 +73,11 @@ class NormalizedPoint:
     y: float  # 0.0-1.0
 
     def __post_init__(self) -> None:
-        """
-        Validate that coordinates are in valid range
-        
+        """Validate that coordinates are in valid range
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -102,12 +102,11 @@ class Screen:
     height: int
 
     def contains(self, pos: Position) -> bool:
-        """
-        Check if pixel position is within screen bounds
-        
+        """Check if pixel position is within screen bounds
+
         Args:
             pos: pos value.
-        
+
         Returns:
             Result value.
         """
@@ -115,15 +114,14 @@ class Screen:
         return pos.bounds_check(self.width, self.height)
 
     def coordinates_normalize(self, pos: Position) -> NormalizedPoint:
-        """
-        Convert pixel position to normalized point
-        
+        """Convert pixel position to normalized point
+
         Args:
             pos: Absolute pixel position
-        
+
         Returns:
             Normalized point in 0.0-1.0 range
-        
+
         Example:
             screen = Screen(width=1920, height=1080)
             pos = Position(x=960, y=540)  # Center of screen
@@ -134,22 +132,20 @@ class Screen:
         return NormalizedPoint(x=x_clamped / self.width, y=y_clamped / self.height)
 
     def coordinates_denormalize(self, npt: NormalizedPoint) -> Position:
-        """
-        Convert normalized point to pixel position
-        
+        """Convert normalized point to pixel position
+
         Args:
             npt: Normalized point in 0.0-1.0 range
-        
+
         Returns:
             Absolute pixel position
-        
+
         Example:
             screen = Screen(width=1920, height=1080)
             npt = NormalizedPoint(x=0.5, y=0.5)
             pos = screen.coordinates_denormalize(npt)  # Position(x=960, y=540)
         """
         return Position(x=int(npt.x * self.width), y=int(npt.y * self.height))
-
 
 
 @dataclass(frozen=True)
@@ -164,17 +160,16 @@ class MouseEvent:
     """
 
     event_type: EventType
-    position: Optional[Position] = None  # Pixel coordinates (local use)
-    normalized_point: Optional[NormalizedPoint] = None  # Normalized coords (protocol use)
-    button: Optional[int] = None  # 1=left, 2=middle, 3=right
+    position: Position | None = None  # Pixel coordinates (local use)
+    normalized_point: NormalizedPoint | None = None  # Normalized coords (protocol use)
+    button: int | None = None  # 1=left, 2=middle, 3=right
 
     def __post_init__(self) -> None:
-        """
-        Validate that at least one position type is provided
-        
+        """Validate that at least one position type is provided
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -183,12 +178,11 @@ class MouseEvent:
             raise ValueError("MouseEvent must have either position or normalized_point")
 
     def buttonEvent_check(self) -> bool:
-        """
-        Check if this is a button press/release event
-        
+        """Check if this is a button press/release event
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -202,16 +196,15 @@ class KeyEvent:
 
     event_type: EventType
     keycode: int
-    keysym: Optional[int] = None
-    state: Optional[int] = None  # X11 modifier state (server-side use only)
+    keysym: int | None = None
+    state: int | None = None  # X11 modifier state (server-side use only)
 
     def pressEvent_check(self) -> bool:
-        """
-        Check if this is a key press (vs release)
-        
+        """Check if this is a key press (vs release)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """

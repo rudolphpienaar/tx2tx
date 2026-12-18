@@ -1,8 +1,10 @@
 """Configuration file loading and management"""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 import yaml
 
@@ -43,7 +45,7 @@ class ServerConfig:
     name: str
     host: str
     port: int
-    display: Optional[str]
+    display: str | None
     edge_threshold: int
     velocity_threshold: float  # Minimum velocity (px/s) to cross boundary
     poll_interval_ms: int
@@ -68,7 +70,7 @@ class ClientConnectionConfig:
     """Client connection configuration settings"""
 
     server_address: str
-    display: Optional[str]
+    display: str | None
     reconnect: ClientReconnectConfig
 
 
@@ -86,7 +88,7 @@ class LoggingConfig:
     """Logging configuration settings"""
 
     level: str
-    file: Optional[str]
+    file: str | None
     format: str
 
 
@@ -94,12 +96,12 @@ class LoggingConfig:
 class WaylandConfig:
     """Wayland backend settings"""
 
-    helper_command: Optional[str]
-    screen_width: Optional[int]
-    screen_height: Optional[int]
+    helper_command: str | None
+    screen_width: int | None
+    screen_height: int | None
     calibrate: bool
     pointer_provider: str
-    gnome_bridge_socket: Optional[str]
+    gnome_bridge_socket: str | None
 
 
 @dataclass
@@ -132,13 +134,12 @@ class ConfigLoader:
     ]
 
     @staticmethod
-    def configFile_find() -> Optional[Path]:
-        """
-        Find configuration file in standard locations
-        
+    def configFile_find() -> Path | None:
+        """Find configuration file in standard locations
+
         Args:
             None.
-        
+
         Returns:
             Path to config file or None.
         """
@@ -149,21 +150,20 @@ class ConfigLoader:
         return None
 
     @staticmethod
-    def yaml_load(file_path: Path) -> Dict[str, Any]:
-        """
-        Load YAML configuration file
-        
+    def yaml_load(file_path: Path) -> dict[str, Any]:
+        """Load YAML configuration file
+
         Args:
             file_path: Path to YAML file
-        
+
         Returns:
             Parsed configuration dictionary
-        
+
         Raises:
             FileNotFoundError: If file does not exist
             yaml.YAMLError: If file is not valid YAML
         """
-        with open(file_path, "r") as f:
+        with open(file_path) as f:
             data = yaml.safe_load(f)
 
         if not isinstance(data, dict):
@@ -172,16 +172,15 @@ class ConfigLoader:
         return data
 
     @staticmethod
-    def config_parse(data: Dict[str, Any]) -> Config:
-        """
-        Parse configuration dictionary into Config object
-        
+    def config_parse(data: dict[str, Any]) -> Config:
+        """Parse configuration dictionary into Config object
+
         Args:
             data: Raw configuration dictionary
-        
+
         Returns:
             Parsed Config object
-        
+
         Raises:
             KeyError: If required configuration keys are missing
         """
@@ -310,16 +309,15 @@ class ConfigLoader:
         )
 
     @staticmethod
-    def config_load(file_path: Optional[Path] = None) -> Config:
-        """
-        Load configuration from file
-        
+    def config_load(file_path: Path | None = None) -> Config:
+        """Load configuration from file
+
         Args:
             file_path: Optional path to config file. If None, searches standard locations.
-        
+
         Returns:
             Parsed Config object
-        
+
         Raises:
             FileNotFoundError: If config file not found
             ValueError: If config file is invalid
@@ -336,17 +334,16 @@ class ConfigLoader:
         return ConfigLoader.config_parse(data)
 
     @staticmethod
-    def configWithOverrides_load(file_path: Optional[Path] = None, **overrides: Any) -> Config:
-        """
-        Load configuration and apply command-line overrides
-        
+    def configWithOverrides_load(file_path: Path | None = None, **overrides: Any) -> Config:
+        """Load configuration and apply command-line overrides
+
         Args:
             file_path: Optional path to config file
             overrides: overrides value.
-        
+
         Returns:
             Config object with overrides applied
-        
+
         Example:
             config = ConfigLoader.configWithOverrides_load(
             host="127.0.0.1",

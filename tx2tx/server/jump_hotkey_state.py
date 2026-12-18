@@ -1,5 +1,4 @@
-"""
-Jump-hotkey state machine policy.
+"""Jump-hotkey state machine policy.
 
 This module owns jump-hotkey parsing and state transitions. It evaluates
 captured input events, updates runtime jump-hotkey state, and returns both
@@ -42,8 +41,7 @@ def keyEventMatchesJumpToken_check(
     alt_keysyms: set[int],
     fallback_keycodes: set[int],
 ) -> bool:
-    """
-    Check whether one key event matches configured jump token.
+    """Check whether one key event matches configured jump token.
 
     Args:
         event:
@@ -74,8 +72,7 @@ def jumpHotkeyEvents_process(
     runtime_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
-    """
-    Process jump-hotkey prefix/action sequence for one input batch.
+    """Process jump-hotkey prefix/action sequence for one input batch.
 
     Args:
         input_events:
@@ -142,8 +139,7 @@ def jumpHotkeyEvents_process(
 
 
 def _jumpHotkeyArmExpiry_apply(runtime_state: RuntimeStateProtocol) -> None:
-    """
-    Expire armed jump-hotkey window when timeout elapsed.
+    """Expire armed jump-hotkey window when timeout elapsed.
 
     Args:
         runtime_state:
@@ -163,8 +159,7 @@ def _keyRelease_process(
     now: float,
     logger: LoggerProtocol,
 ) -> tuple[bool, JumpHotkeyAction | None]:
-    """
-    Process one key-release event for jump-hotkey state machine.
+    """Process one key-release event for jump-hotkey state machine.
 
     Args:
         key_event:
@@ -211,8 +206,7 @@ def _keyPress_process(
     now: float,
     logger: LoggerProtocol,
 ) -> bool:
-    """
-    Process one key-press event for jump-hotkey state machine.
+    """Process one key-press event for jump-hotkey state machine.
 
     Args:
         key_event:
@@ -252,8 +246,7 @@ def _releaseContext_resolve(
     key_event: KeyEvent,
     jump_hotkey: JumpHotkeyConfigProtocol,
 ) -> ScreenContext | None:
-    """
-    Resolve target context from action key release event.
+    """Resolve target context from action key release event.
 
     Args:
         key_event:
@@ -275,8 +268,7 @@ def _pressedContext_resolve(
     key_event: KeyEvent,
     jump_hotkey: JumpHotkeyConfigProtocol,
 ) -> ScreenContext | None:
-    """
-    Resolve target context from action key press event.
+    """Resolve target context from action key press event.
 
     Args:
         key_event:
@@ -299,8 +291,7 @@ def _pendingReleaseMatches_check(
     runtime_state: RuntimeStateProtocol,
     now: float,
 ) -> bool:
-    """
-    Check whether released action matches pending armed context.
+    """Check whether released action matches pending armed context.
 
     Args:
         resolved_target_context:
@@ -327,8 +318,7 @@ def _keyboardResyncReleaseMatches_check(
     runtime_state: RuntimeStateProtocol,
     now: float,
 ) -> bool:
-    """
-    Check whether release resolves keyboard re-sync jump action.
+    """Check whether release resolves keyboard re-sync jump action.
 
     Args:
         key_event:
@@ -356,8 +346,7 @@ def _prefixPressMatches_check(
     modifier_state: int,
     jump_hotkey: JumpHotkeyConfigProtocol,
 ) -> bool:
-    """
-    Check whether key press matches configured jump prefix.
+    """Check whether key press matches configured jump prefix.
 
     Args:
         key_event:
@@ -388,8 +377,7 @@ def _swallowedRelease_apply(
     key_event: KeyEvent,
     runtime_state: RuntimeStateProtocol,
 ) -> bool:
-    """
-    Consume release events for previously swallowed keysyms.
+    """Consume release events for previously swallowed keysyms.
 
     Args:
         key_event:
@@ -409,8 +397,7 @@ def _swallowedRelease_apply(
 
 
 def _keysymSwallow_add(keysym: int | None, runtime_state: RuntimeStateProtocol) -> None:
-    """
-    Track keysym for swallow-on-release behavior.
+    """Track keysym for swallow-on-release behavior.
 
     Args:
         keysym:

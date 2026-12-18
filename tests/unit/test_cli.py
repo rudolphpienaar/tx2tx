@@ -11,8 +11,7 @@ class TestLogLevelOverride:
     """Tests for CLI log-level precedence."""
 
     def test_info_overrides_debug_when_both_set(self) -> None:
-        """
-        `--info` should suppress debug noise when both flags are present.
+        """`--info` should suppress debug noise when both flags are present.
 
         Returns:
             None.
@@ -27,8 +26,7 @@ class TestLogLevelOverride:
         assert logLevelOverride_get(args) == "INFO"
 
     def test_warning_overrides_info(self) -> None:
-        """
-        More restrictive levels should take precedence.
+        """More restrictive levels should take precedence.
 
         Returns:
             None.

@@ -1,6 +1,9 @@
 """Unit tests for protocol message serialization/deserialization"""
 
+from __future__ import annotations
+
 import pytest
+
 from tx2tx.common.types import (
     Direction,
     EventType,

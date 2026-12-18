@@ -7,12 +7,11 @@ from typing import NoReturn
 
 from tx2tx.server.runtime import arguments_parse, clientMessage_handle, server_run
 
-__all__ = ["arguments_parse", "clientMessage_handle", "server_run", "main"]
+__all__ = ["arguments_parse", "clientMessage_handle", "main", "server_run"]
 
 
 def main() -> NoReturn:
-    """
-    Main entrypoint for tx2tx server CLI.
+    """Main entrypoint for tx2tx server CLI.
 
     Returns:
         NoReturn: Process exits.

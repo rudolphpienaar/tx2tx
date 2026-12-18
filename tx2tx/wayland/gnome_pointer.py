@@ -23,8 +23,7 @@ class GnomePointerProvider:
         self._warned = False
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """
-        Return current pointer coordinates from GNOME Shell.
+        """Return current pointer coordinates from GNOME Shell.
 
         Returns:
             (x, y) pointer coordinates.
@@ -71,8 +70,7 @@ class GnomePointerProvider:
 
     @staticmethod
     def _parse_coordinates(output: str) -> tuple[int, int]:
-        """
-        Parse gdbus Eval output and extract pointer x/y.
+        """Parse gdbus Eval output and extract pointer x/y.
 
         GNOME Shell typically returns one of:
         - "(true, '[x,y,mods]')"

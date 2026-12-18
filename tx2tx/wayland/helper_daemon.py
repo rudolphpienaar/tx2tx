@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from evdev import AbsInfo, InputDevice, UInput, ecodes
 
@@ -38,8 +38,7 @@ class ModifierState:
         self._pressed: set[int] = set()
 
     def update(self, keycode: int, pressed: bool) -> None:
-        """
-        Update modifier state for a keycode.
+        """Update modifier state for a keycode.
 
         Args:
             keycode: Key code from evdev
@@ -51,8 +50,7 @@ class ModifierState:
             self._pressed.discard(keycode)
 
     def mask_get(self) -> int:
-        """
-        Get X11-style modifier mask.
+        """Get X11-style modifier mask.
 
         Returns:
             Modifier bitmask.
@@ -69,8 +67,7 @@ class ModifierState:
         return mask
 
     def state_reset(self) -> None:
-        """
-        Reset tracked modifier state.
+        """Reset tracked modifier state.
 
         Returns:
             None.
@@ -81,22 +78,20 @@ class ModifierState:
 class PointerState:
     """Tracks pointer position based on relative events."""
 
-    def __init__(self, width: Optional[int], height: Optional[int]) -> None:
-        """
-        Initialize pointer state.
+    def __init__(self, width: int | None, height: int | None) -> None:
+        """Initialize pointer state.
 
         Args:
             width: Screen width in pixels
             height: Screen height in pixels
         """
-        self._width: Optional[int] = width
-        self._height: Optional[int] = height
+        self._width: int | None = width
+        self._height: int | None = height
         self._x: int = width // 2 if width else 0
         self._y: int = height // 2 if height else 0
 
     def update_rel(self, dx: int, dy: int) -> None:
-        """
-        Update pointer position using relative deltas.
+        """Update pointer position using relative deltas.
 
         Args:
             dx: Relative x delta
@@ -107,8 +102,7 @@ class PointerState:
         self._clamp()
 
     def position_get(self) -> tuple[int, int]:
-        """
-        Return current pointer position.
+        """Return current pointer position.
 
         Returns:
             Tuple of (x, y).
@@ -116,8 +110,7 @@ class PointerState:
         return self._x, self._y
 
     def position_set(self, x: int, y: int) -> None:
-        """
-        Set pointer position.
+        """Set pointer position.
 
         Args:
             x: Absolute x position
@@ -138,9 +131,10 @@ class PointerState:
 class InputDeviceManager:
     """Manages evdev device capture and event reading."""
 
-    def __init__(self, device_paths: Optional[list[str]], width: Optional[int], height: Optional[int]) -> None:
-        """
-        Initialize input device manager.
+    def __init__(
+        self, device_paths: list[str] | None, width: int | None, height: int | None
+    ) -> None:
+        """Initialize input device manager.
 
         Args:
             device_paths: Optional list of device paths to open
@@ -163,8 +157,7 @@ class InputDeviceManager:
         self._reader.start()
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """
-        Get current pointer position.
+        """Get current pointer position.
 
         Returns:
             Tuple of (x, y).
@@ -172,8 +165,7 @@ class InputDeviceManager:
         return self._pointer_state.position_get()
 
     def pointerPosition_set(self, x: int, y: int) -> None:
-        """
-        Set current pointer position.
+        """Set current pointer position.
 
         Args:
             x: Absolute x position
@@ -182,8 +174,7 @@ class InputDeviceManager:
         self._pointer_state.position_set(x, y)
 
     def inputEvents_read(self) -> tuple[list[dict[str, Any]], int]:
-        """
-        Return captured events and modifier state.
+        """Return captured events and modifier state.
 
         Returns:
             Tuple of (event_list, modifier_state).
@@ -192,8 +183,7 @@ class InputDeviceManager:
         return events, self._modifier_state.mask_get()
 
     def pointer_grab(self) -> dict[str, Any]:
-        """
-        Grab pointer devices to capture mouse input exclusively.
+        """Grab pointer devices to capture mouse input exclusively.
 
         Returns:
             Dictionary containing grab counts and device paths.
@@ -229,8 +219,7 @@ class InputDeviceManager:
         }
 
     def pointer_ungrab(self) -> dict[str, Any]:
-        """
-        Release pointer device grabs.
+        """Release pointer device grabs.
 
         Returns:
             Dictionary containing release counts and device paths.
@@ -264,8 +253,7 @@ class InputDeviceManager:
         }
 
     def keyboard_grab(self) -> dict[str, Any]:
-        """
-        Grab keyboard devices to capture keyboard input exclusively.
+        """Grab keyboard devices to capture keyboard input exclusively.
 
         Returns:
             Dictionary containing grab counts and device paths.
@@ -315,8 +303,7 @@ class InputDeviceManager:
         }
 
     def keyboard_ungrab(self) -> dict[str, Any]:
-        """
-        Release keyboard device grabs.
+        """Release keyboard device grabs.
 
         Returns:
             Dictionary containing release counts and device paths.
@@ -366,8 +353,7 @@ class InputDeviceManager:
                     continue
 
     def _activeDevices_get(self) -> list[InputDevice]:
-        """
-        Return currently active (non-disabled) input devices.
+        """Return currently active (non-disabled) input devices.
 
         Returns:
             Active device list.
@@ -376,8 +362,7 @@ class InputDeviceManager:
         return [device for device in devices if device.fd not in self._disabled_device_fds]
 
     def _readFailure_handle(self, device: InputDevice) -> None:
-        """
-        Record one device read failure and disable flapping devices.
+        """Record one device read failure and disable flapping devices.
 
         A persistently failing file descriptor can become permanently readable
         and trigger a tight retry loop. This guard bounds retry churn and
@@ -396,8 +381,7 @@ class InputDeviceManager:
         self._read_error_count_by_fd.pop(fd, None)
 
     def _event_handle(self, device: InputDevice, event) -> None:
-        """
-        Handle a single evdev event.
+        """Handle a single evdev event.
 
         Args:
             device: evdev input device emitting the event.
@@ -491,8 +475,7 @@ class InputDeviceManager:
             self._event_record(payload)
 
     def _abs_event_handle(self, device: InputDevice, event) -> None:
-        """
-        Handle absolute pointer events (touchpads/tablets).
+        """Handle absolute pointer events (touchpads/tablets).
 
         Args:
             device: Input device emitting the event
@@ -520,8 +503,7 @@ class InputDeviceManager:
             self._pointer_state.position_set(x, y)
 
     def _event_record(self, payload: dict[str, Any]) -> None:
-        """
-        Append an event payload to the queue.
+        """Append an event payload to the queue.
 
         Args:
             payload: Event payload dictionary
@@ -529,8 +511,7 @@ class InputDeviceManager:
         self._event_queue.event_add(payload)
 
     def _pointerTrackingSourceEligible_check(self, fd: int) -> bool:
-        """
-        Check whether one pointer fd should drive helper pointer state.
+        """Check whether one pointer fd should drive helper pointer state.
 
         Multiple evdev nodes can publish duplicate REL motion for one physical
         pointer path. Tracking every node over-integrates motion and causes
@@ -559,8 +540,7 @@ class InputDeviceManager:
         return False
 
     def _wheelRelativeEvent_record(self, device: InputDevice, code: int, value: int) -> None:
-        """
-        Convert relative wheel motion into synthetic button press/release events.
+        """Convert relative wheel motion into synthetic button press/release events.
 
         Args:
             device: Input device emitting wheel event.
@@ -604,8 +584,7 @@ class InputDeviceManager:
             self._event_record(release_payload)
 
     def _wheelButtonFromDetent_resolve(self, code: int, detent_sign: int) -> int:
-        """
-        Resolve X11-style wheel button number from wheel detent direction.
+        """Resolve X11-style wheel button number from wheel detent direction.
 
         Args:
             code: Relative axis code.
@@ -621,8 +600,7 @@ class InputDeviceManager:
         return 0
 
     def _wheelDetentsFromRelEvent_resolve(self, code: int, value: int) -> int:
-        """
-        Resolve signed wheel detent count from relative wheel event delta.
+        """Resolve signed wheel detent count from relative wheel event delta.
 
         Args:
             code: Relative axis code.
@@ -636,8 +614,7 @@ class InputDeviceManager:
         return value
 
     def _wheelHiResDetents_resolve(self, code: int, value: int) -> int:
-        """
-        Resolve signed detents from high-resolution wheel units.
+        """Resolve signed detents from high-resolution wheel units.
 
         Args:
             code: High-resolution relative axis code.
@@ -658,8 +635,7 @@ class InputDeviceManager:
         return 0
 
     def _wheelDetentsFromAccum_consume(self, axis: str) -> int:
-        """
-        Consume full wheel detents from one hi-res accumulator axis.
+        """Consume full wheel detents from one hi-res accumulator axis.
 
         Args:
             axis: Accumulator axis token (`vertical` or `horizontal`).
@@ -682,8 +658,7 @@ class InputDeviceManager:
         return detents
 
     def _button_map(self, code: int) -> int:
-        """
-        Map evdev button codes to X11-style button numbers.
+        """Map evdev button codes to X11-style button numbers.
 
         Args:
             code: evdev button code
@@ -704,9 +679,8 @@ class InputDeviceManager:
 class UInputManager:
     """Manages uinput devices for injection."""
 
-    def __init__(self, width: Optional[int], height: Optional[int]) -> None:
-        """
-        Initialize uinput devices.
+    def __init__(self, width: int | None, height: int | None) -> None:
+        """Initialize uinput devices.
 
         Args:
             width: Screen width in pixels
@@ -717,9 +691,8 @@ class UInputManager:
         self._keyboard = self._keyboard_create()
         self._mouse = self._mouse_create()
 
-    def mouse_move(self, x: Optional[int], y: Optional[int], dx: int = 0, dy: int = 0) -> None:
-        """
-        Inject mouse movement.
+    def mouse_move(self, x: int | None, y: int | None, dx: int = 0, dy: int = 0) -> None:
+        """Inject mouse movement.
 
         Args:
             x: Absolute x position
@@ -738,8 +711,7 @@ class UInputManager:
         self._mouse.syn()
 
     def mouse_button(self, button: int, pressed: bool) -> None:
-        """
-        Inject mouse button event.
+        """Inject mouse button event.
 
         Args:
             button: Button number (1=left, 2=middle, 3=right, 4/5/6/7=wheel).
@@ -777,8 +749,7 @@ class UInputManager:
         self._mouse.syn()
 
     def key(self, keycode: int, pressed: bool) -> None:
-        """
-        Inject keyboard event.
+        """Inject keyboard event.
 
         Args:
             keycode: Keycode to inject
@@ -788,8 +759,7 @@ class UInputManager:
         self._keyboard.syn()
 
     def _keyboard_create(self) -> UInput:
-        """
-        Create uinput keyboard device.
+        """Create uinput keyboard device.
 
         Returns:
             UInput keyboard device.
@@ -799,8 +769,7 @@ class UInputManager:
         return UInput(capabilities, name="tx2tx-virtual-keyboard")
 
     def _keycodes_collect(self) -> list[int]:
-        """
-        Collect integer keycodes from evdev mappings.
+        """Collect integer keycodes from evdev mappings.
 
         Returns:
             Sorted list of integer key codes.
@@ -816,21 +785,32 @@ class UInputManager:
         return sorted(codes)
 
     def _mouse_create(self) -> UInput:
-        """
-        Create uinput mouse device.
+        """Create uinput mouse device.
 
         Returns:
             UInput mouse device.
         """
         capabilities = {
-            ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_MIDDLE, ecodes.BTN_RIGHT, ecodes.BTN_SIDE, ecodes.BTN_EXTRA],
+            ecodes.EV_KEY: [
+                ecodes.BTN_LEFT,
+                ecodes.BTN_MIDDLE,
+                ecodes.BTN_RIGHT,
+                ecodes.BTN_SIDE,
+                ecodes.BTN_EXTRA,
+            ],
             ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL, ecodes.REL_HWHEEL],
         }
         abs_caps = None
         if self._width is not None and self._height is not None:
             abs_caps = [
-                (ecodes.ABS_X, AbsInfo(value=0, min=0, max=self._width - 1, fuzz=0, flat=0, resolution=0)),
-                (ecodes.ABS_Y, AbsInfo(value=0, min=0, max=self._height - 1, fuzz=0, flat=0, resolution=0)),
+                (
+                    ecodes.ABS_X,
+                    AbsInfo(value=0, min=0, max=self._width - 1, fuzz=0, flat=0, resolution=0),
+                ),
+                (
+                    ecodes.ABS_Y,
+                    AbsInfo(value=0, min=0, max=self._height - 1, fuzz=0, flat=0, resolution=0),
+                ),
             ]
             capabilities[ecodes.EV_ABS] = abs_caps
         self._mouse_supports_abs = abs_caps is not None
@@ -840,17 +820,16 @@ class UInputManager:
 class WaylandHelperDaemon:
     """Main helper daemon implementing the JSON command protocol."""
 
-    def __init__(self, width: Optional[int], height: Optional[int], devices: Optional[list[str]]) -> None:
-        """
-        Initialize helper daemon.
+    def __init__(self, width: int | None, height: int | None, devices: list[str] | None) -> None:
+        """Initialize helper daemon.
 
         Args:
             width: Screen width in pixels
             height: Screen height in pixels
             devices: Optional list of device paths
         """
-        resolved_width: Optional[int]
-        resolved_height: Optional[int]
+        resolved_width: int | None
+        resolved_height: int | None
         resolved_width, resolved_height = self._screenGeometryWithFallback_resolve(width, height)
         self._width = resolved_width
         self._height = resolved_height
@@ -861,10 +840,9 @@ class WaylandHelperDaemon:
         self._command_handlers = self._commandHandlers_get()
 
     def _screenGeometryWithFallback_resolve(
-        self, width: Optional[int], height: Optional[int]
-    ) -> tuple[Optional[int], Optional[int]]:
-        """
-        Resolve startup geometry with fb0 fallback.
+        self, width: int | None, height: int | None
+    ) -> tuple[int | None, int | None]:
+        """Resolve startup geometry with fb0 fallback.
 
         Args:
             width: Optional explicit width.
@@ -877,7 +855,7 @@ class WaylandHelperDaemon:
         if width is not None and height is not None:
             return width, height
 
-        fallback: Optional[tuple[int, int]] = self._fb0_geometry_get()
+        fallback: tuple[int, int] | None = self._fb0_geometry_get()
         if fallback is None:
             return width, height
 
@@ -889,8 +867,7 @@ class WaylandHelperDaemon:
         return resolved_width, resolved_height
 
     def run(self) -> None:
-        """
-        Run the command loop.
+        """Run the command loop.
 
         Returns:
             None.
@@ -909,8 +886,7 @@ class WaylandHelperDaemon:
                 self._respond_error(str(e))
 
     def _command_handle(self, cmd: str, payload: dict[str, Any]) -> Any:
-        """
-        Execute a command and return its result.
+        """Execute a command and return its result.
 
         Args:
             cmd: Command name
@@ -925,8 +901,7 @@ class WaylandHelperDaemon:
         return command_handler(payload)
 
     def _commandHandlers_get(self) -> dict[str, Any]:
-        """
-        Build command dispatch table for helper protocol.
+        """Build command dispatch table for helper protocol.
 
         Returns:
             Mapping of command name to handler callable.
@@ -951,8 +926,7 @@ class WaylandHelperDaemon:
         }
 
     def _cmdHello_handle(self, payload: dict[str, Any]) -> dict[str, str]:
-        """
-        Handle helper hello command.
+        """Handle helper hello command.
 
         Args:
             payload: Request payload.
@@ -964,8 +938,7 @@ class WaylandHelperDaemon:
         return {"version": "0.1.0"}
 
     def _cmdScreenGeometryGet_handle(self, payload: dict[str, Any]) -> dict[str, int]:
-        """
-        Handle screen geometry command.
+        """Handle screen geometry command.
 
         Args:
             payload: Request payload.
@@ -980,8 +953,7 @@ class WaylandHelperDaemon:
         return {"width": width, "height": height}
 
     def _cmdPointerPositionGet_handle(self, payload: dict[str, Any]) -> dict[str, int]:
-        """
-        Handle pointer position query command.
+        """Handle pointer position query command.
 
         Args:
             payload: Request payload.
@@ -996,8 +968,7 @@ class WaylandHelperDaemon:
         return {"x": x, "y": y}
 
     def _cmdCursorPositionSet_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle cursor position set command.
+        """Handle cursor position set command.
 
         Args:
             payload: Request payload.
@@ -1012,8 +983,7 @@ class WaylandHelperDaemon:
         return {}
 
     def _cmdPointerGrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle pointer grab command.
+        """Handle pointer grab command.
 
         Args:
             payload: Request payload.
@@ -1025,8 +995,7 @@ class WaylandHelperDaemon:
         return self._device_manager.pointer_grab()
 
     def _cmdPointerUngrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle pointer ungrab command.
+        """Handle pointer ungrab command.
 
         Args:
             payload: Request payload.
@@ -1038,8 +1007,7 @@ class WaylandHelperDaemon:
         return self._device_manager.pointer_ungrab()
 
     def _cmdKeyboardGrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle keyboard grab command.
+        """Handle keyboard grab command.
 
         Args:
             payload: Request payload.
@@ -1051,8 +1019,7 @@ class WaylandHelperDaemon:
         return self._device_manager.keyboard_grab()
 
     def _cmdKeyboardUngrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle keyboard ungrab command.
+        """Handle keyboard ungrab command.
 
         Args:
             payload: Request payload.
@@ -1064,8 +1031,7 @@ class WaylandHelperDaemon:
         return self._device_manager.keyboard_ungrab()
 
     def _cmdCursorHide_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle cursor hide command.
+        """Handle cursor hide command.
 
         Args:
             payload: Request payload.
@@ -1080,8 +1046,7 @@ class WaylandHelperDaemon:
         }
 
     def _cmdCursorShow_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle cursor show command.
+        """Handle cursor show command.
 
         Args:
             payload: Request payload.
@@ -1096,8 +1061,7 @@ class WaylandHelperDaemon:
         }
 
     def _cmdInputEventsRead_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle input events read command.
+        """Handle input events read command.
 
         Args:
             payload: Request payload.
@@ -1112,8 +1076,7 @@ class WaylandHelperDaemon:
         return {"events": events, "modifier_state": modifier_state}
 
     def _cmdInjectMouse_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle mouse injection command.
+        """Handle mouse injection command.
 
         Args:
             payload: Mouse injection payload.
@@ -1125,8 +1088,7 @@ class WaylandHelperDaemon:
         return {}
 
     def _cmdInjectKey_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle key injection command.
+        """Handle key injection command.
 
         Args:
             payload: Key injection payload.
@@ -1138,8 +1100,7 @@ class WaylandHelperDaemon:
         return {}
 
     def _cmdSessionIsNative_handle(self, payload: dict[str, Any]) -> dict[str, bool]:
-        """
-        Handle session-is-native query command.
+        """Handle session-is-native query command.
 
         Args:
             payload: Request payload.
@@ -1151,8 +1112,7 @@ class WaylandHelperDaemon:
         return {"native": False}
 
     def _cmdSync_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle sync command.
+        """Handle sync command.
 
         Args:
             payload: Request payload.
@@ -1164,8 +1124,7 @@ class WaylandHelperDaemon:
         return {}
 
     def _cmdShutdown_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """
-        Handle shutdown command.
+        """Handle shutdown command.
 
         Args:
             payload: Request payload.
@@ -1177,8 +1136,7 @@ class WaylandHelperDaemon:
         sys.exit(0)
 
     def _screen_geometry_get(self) -> tuple[int, int]:
-        """
-        Determine screen geometry from overrides or system info.
+        """Determine screen geometry from overrides or system info.
 
         Returns:
             Tuple of (width, height).
@@ -1191,15 +1149,14 @@ class WaylandHelperDaemon:
             return fallback
         raise RuntimeError("Screen geometry unavailable; set --screen-width/--screen-height")
 
-    def _fb0_geometry_get(self) -> Optional[tuple[int, int]]:
-        """
-        Read screen geometry from /sys/class/graphics/fb0/virtual_size.
+    def _fb0_geometry_get(self) -> tuple[int, int] | None:
+        """Read screen geometry from /sys/class/graphics/fb0/virtual_size.
 
         Returns:
             Tuple of (width, height) if available, else None.
         """
         try:
-            with open("/sys/class/graphics/fb0/virtual_size", "r") as handle:
+            with open("/sys/class/graphics/fb0/virtual_size") as handle:
                 data = handle.read().strip()
             width_str, height_str = data.split(",")
             return int(width_str), int(height_str)
@@ -1207,8 +1164,7 @@ class WaylandHelperDaemon:
             return None
 
     def _inject_mouse(self, payload: dict[str, Any]) -> None:
-        """
-        Inject mouse event through uinput.
+        """Inject mouse event through uinput.
 
         Args:
             payload: Mouse event payload
@@ -1228,8 +1184,7 @@ class WaylandHelperDaemon:
         raise ValueError(f"Unsupported mouse event: {event_type}")
 
     def _inject_key(self, payload: dict[str, Any]) -> None:
-        """
-        Inject key event through uinput.
+        """Inject key event through uinput.
 
         Args:
             payload: Key event payload
@@ -1245,8 +1200,7 @@ class WaylandHelperDaemon:
         raise ValueError(f"Unsupported key event: {event_type}")
 
     def _respond_ok(self, result: Any) -> None:
-        """
-        Write a success response to stdout.
+        """Write a success response to stdout.
 
         Args:
             result: Result payload
@@ -1256,8 +1210,7 @@ class WaylandHelperDaemon:
         sys.stdout.flush()
 
     def _respond_error(self, message: str) -> None:
-        """
-        Write an error response to stdout.
+        """Write an error response to stdout.
 
         Args:
             message: Error message
@@ -1267,9 +1220,8 @@ class WaylandHelperDaemon:
         sys.stdout.flush()
 
 
-def _devices_parse(value: Optional[str]) -> Optional[list[str]]:
-    """
-    Parse comma-separated device list.
+def _devices_parse(value: str | None) -> list[str] | None:
+    """Parse comma-separated device list.
 
     Args:
         value: Comma-separated device paths
@@ -1283,8 +1235,7 @@ def _devices_parse(value: Optional[str]) -> Optional[list[str]]:
 
 
 def arguments_parse() -> dict[str, Any]:
-    """
-    Parse helper command-line arguments.
+    """Parse helper command-line arguments.
 
     Returns:
         Dictionary with parsed values.
@@ -1309,8 +1260,7 @@ def arguments_parse() -> dict[str, Any]:
 
 
 def main() -> None:
-    """
-    Launch the Wayland helper daemon.
+    """Launch the Wayland helper daemon.
 
     Returns:
         None.
@@ -1325,6 +1275,7 @@ def main() -> None:
         daemon.run()
     except Exception as e:
         import traceback
+
         sys.stderr.write(f"Helper initialization failed: {e}\n")
         sys.stderr.write(traceback.format_exc())
         sys.stderr.flush()

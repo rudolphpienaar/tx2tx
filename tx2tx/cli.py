@@ -1,5 +1,7 @@
 """tx2tx unified command-line interface"""
 
+from __future__ import annotations
+
 import argparse
 import sys
 from typing import NoReturn
@@ -8,12 +10,11 @@ from tx2tx import BUILD_LABEL
 
 
 def arguments_parse() -> argparse.Namespace:
-    """
-    Parse command line arguments
-    
+    """Parse command line arguments
+
     Args:
         None.
-    
+
     Returns:
         Parsed CLI arguments.
     """
@@ -167,12 +168,11 @@ def arguments_parse() -> argparse.Namespace:
 
 
 def main() -> NoReturn:
-    """
-    Main entry point for unified tx2tx command
-    
+    """Main entry point for unified tx2tx command
+
     Args:
         None.
-    
+
     Returns:
         Result value.
     """
@@ -200,8 +200,7 @@ def main() -> NoReturn:
 
 
 def logLevelOverride_get(args: argparse.Namespace) -> str | None:
-    """
-    Resolve explicit log level override flags.
+    """Resolve explicit log level override flags.
 
     Args:
         args: Parsed CLI args.
@@ -223,20 +222,18 @@ def logLevelOverride_get(args: argparse.Namespace) -> str | None:
 
 
 def argsWithLogLevel_apply(args: argparse.Namespace, log_level: str | None) -> None:
-    """
-    Apply optional log level override to args.
+    """Apply optional log level override to args.
 
     Args:
         args: Parsed CLI args.
         log_level: Optional log level string.
     """
     if log_level is not None:
-        setattr(args, "log_level", log_level)
+        args.log_level = log_level
 
 
 def clientMode_isEnabled(args: argparse.Namespace) -> bool:
-    """
-    Determine whether CLI should run client mode.
+    """Determine whether CLI should run client mode.
 
     Args:
         args: Parsed CLI args.
@@ -248,8 +245,7 @@ def clientMode_isEnabled(args: argparse.Namespace) -> bool:
 
 
 def clientMode_run(args: argparse.Namespace) -> None:
-    """
-    Run client mode entrypoint.
+    """Run client mode entrypoint.
 
     Args:
         args: Parsed CLI args.
@@ -263,8 +259,7 @@ def clientMode_run(args: argparse.Namespace) -> None:
 
 
 def serverMode_run(args: argparse.Namespace) -> None:
-    """
-    Run server mode entrypoint.
+    """Run server mode entrypoint.
 
     Args:
         args: Parsed CLI args.
@@ -273,11 +268,11 @@ def serverMode_run(args: argparse.Namespace) -> None:
 
     overlay_enabled: bool | None = True if args.overlay else None
     if args.x11native:
-        setattr(args, "x11native", True)
+        args.x11native = True
         overlay_enabled = False
     else:
-        setattr(args, "x11native", False)
-    setattr(args, "overlay_enabled", overlay_enabled)
+        args.x11native = False
+    args.overlay_enabled = overlay_enabled
     server_run(args)
 
 

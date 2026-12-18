@@ -5,34 +5,32 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
-from typing import Any, Optional, TextIO
+from typing import Any, TextIO
 
 
 class WaylandHelperClient:
     """JSON line protocol client for a privileged Wayland helper."""
 
     def __init__(self, command: str) -> None:
-        """
-        Initialize helper client.
-        
+        """Initialize helper client.
+
         Args:
             command: command value.
-        
+
         Returns:
             Result value.
         """
         self._command: str = command
-        self._process: Optional[subprocess.Popen[str]] = None
-        self._stdin: Optional[TextIO] = None
-        self._stdout: Optional[TextIO] = None
+        self._process: subprocess.Popen[str] | None = None
+        self._stdin: TextIO | None = None
+        self._stdout: TextIO | None = None
 
     def connection_establish(self) -> None:
-        """
-        Start helper process and validate handshake.
-        
+        """Start helper process and validate handshake.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -56,12 +54,11 @@ class WaylandHelperClient:
         self._request("hello", {})
 
     def connection_close(self) -> None:
-        """
-        Request shutdown and terminate helper process.
-        
+        """Request shutdown and terminate helper process.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -91,8 +88,7 @@ class WaylandHelperClient:
             self._stdout = None
 
     def connection_restart(self) -> None:
-        """
-        Restart helper process and re-run handshake.
+        """Restart helper process and re-run handshake.
 
         Returns:
             None.
@@ -101,13 +97,12 @@ class WaylandHelperClient:
         self.connection_establish()
 
     def _request(self, cmd: str, payload: dict[str, Any]) -> Any:
-        """
-        Send request to helper and parse JSON response.
-        
+        """Send request to helper and parse JSON response.
+
         Args:
             cmd: Command name
             payload: Command payload
-        
+
         Returns:
             Helper result payload
         """
@@ -137,12 +132,11 @@ class WaylandHelperClient:
         return response.get("result")
 
     def screenGeometry_get(self) -> tuple[int, int]:
-        """
-        Return screen geometry from helper.
-        
+        """Return screen geometry from helper.
+
         Args:
             None.
-        
+
         Returns:
             Screen geometry.
         """
@@ -151,12 +145,11 @@ class WaylandHelperClient:
         return int(result["width"]), int(result["height"])
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """
-        Return pointer position from helper.
-        
+        """Return pointer position from helper.
+
         Args:
             None.
-        
+
         Returns:
             Pointer position.
         """
@@ -165,13 +158,12 @@ class WaylandHelperClient:
         return int(result["x"]), int(result["y"])
 
     def cursorPosition_set(self, x: int, y: int) -> None:
-        """
-        Set cursor position via helper.
-        
+        """Set cursor position via helper.
+
         Args:
             x: x value.
             y: y value.
-        
+
         Returns:
             Result value.
         """
@@ -179,12 +171,11 @@ class WaylandHelperClient:
         self._request("cursor_position_set", {"x": x, "y": y})
 
     def pointer_grab(self) -> dict[str, Any]:
-        """
-        Grab pointer via helper.
-        
+        """Grab pointer via helper.
+
         Args:
             None.
-        
+
         Returns:
             Dictionary containing `grabbed` and `failed` counts.
         """
@@ -200,12 +191,11 @@ class WaylandHelperClient:
         }
 
     def pointer_ungrab(self) -> dict[str, Any]:
-        """
-        Release pointer grab via helper.
-        
+        """Release pointer grab via helper.
+
         Args:
             None.
-        
+
         Returns:
             Dictionary containing `released` and `failed` counts.
         """
@@ -221,12 +211,11 @@ class WaylandHelperClient:
         }
 
     def keyboard_grab(self) -> dict[str, Any]:
-        """
-        Grab keyboard via helper.
-        
+        """Grab keyboard via helper.
+
         Args:
             None.
-        
+
         Returns:
             Dictionary containing `grabbed` and `failed` counts.
         """
@@ -245,12 +234,11 @@ class WaylandHelperClient:
         }
 
     def keyboard_ungrab(self) -> dict[str, Any]:
-        """
-        Release keyboard grab via helper.
-        
+        """Release keyboard grab via helper.
+
         Args:
             None.
-        
+
         Returns:
             Dictionary containing `released` and `failed` counts.
         """
@@ -266,12 +254,11 @@ class WaylandHelperClient:
         }
 
     def cursor_hide(self) -> bool:
-        """
-        Hide cursor via helper.
-        
+        """Hide cursor via helper.
+
         Args:
             None.
-        
+
         Returns:
             True if helper supports cursor hide/show operations, else False.
         """
@@ -280,12 +267,11 @@ class WaylandHelperClient:
         return bool(result.get("supported", True))
 
     def cursor_show(self) -> bool:
-        """
-        Show cursor via helper.
-        
+        """Show cursor via helper.
+
         Args:
             None.
-        
+
         Returns:
             True if helper supports cursor hide/show operations, else False.
         """
@@ -294,12 +280,11 @@ class WaylandHelperClient:
         return bool(result.get("supported", True))
 
     def inputEvents_read(self) -> tuple[list[dict[str, Any]], int]:
-        """
-        Return pending input events and modifier state from helper.
-        
+        """Return pending input events and modifier state from helper.
+
         Args:
             None.
-        
+
         Returns:
             Tuple of input events and modifier state.
         """
@@ -310,12 +295,11 @@ class WaylandHelperClient:
         return events, modifier_state
 
     def mouseEvent_inject(self, payload: dict[str, Any]) -> None:
-        """
-        Inject mouse event via helper.
-        
+        """Inject mouse event via helper.
+
         Args:
             payload: payload value.
-        
+
         Returns:
             Result value.
         """
@@ -323,12 +307,11 @@ class WaylandHelperClient:
         self._request("inject_mouse", payload)
 
     def keyEvent_inject(self, payload: dict[str, Any]) -> None:
-        """
-        Inject key event via helper.
-        
+        """Inject key event via helper.
+
         Args:
             payload: payload value.
-        
+
         Returns:
             Result value.
         """
@@ -336,12 +319,11 @@ class WaylandHelperClient:
         self._request("inject_key", payload)
 
     def session_isNative_check(self) -> bool:
-        """
-        Return True if helper reports native session.
-        
+        """Return True if helper reports native session.
+
         Args:
             None.
-        
+
         Returns:
             True if session is native.
         """
@@ -350,12 +332,11 @@ class WaylandHelperClient:
         return bool(result.get("native", False))
 
     def connection_sync(self) -> None:
-        """
-        Synchronize helper state.
-        
+        """Synchronize helper state.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """

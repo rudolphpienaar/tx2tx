@@ -18,8 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def configWithSettings_load(args: argparse.Namespace) -> Config:
-    """
-    Load configuration and initialize settings singleton.
+    """Load configuration and initialize settings singleton.
 
     Args:
         args: Parsed server CLI args.
@@ -49,11 +48,8 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
     return config
 
 
-def loggingWithConfig_setup(
-    args: argparse.Namespace, config: Config, logging_setup_func
-) -> None:
-    """
-    Setup logging from config and CLI override.
+def loggingWithConfig_setup(args: argparse.Namespace, config: Config, logging_setup_func) -> None:
+    """Setup logging from config and CLI override.
 
     Args:
         args: Parsed server args.
@@ -65,8 +61,7 @@ def loggingWithConfig_setup(
 
 
 def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBackendOptions:
-    """
-    Resolve backend policy/options from CLI and config.
+    """Resolve backend policy/options from CLI and config.
 
     Args:
         args: Parsed server args.
@@ -154,8 +149,7 @@ def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBa
 def serverBackendComponents_create(
     config: Config, backend_options: ServerBackendOptions
 ) -> tuple[DisplayBackend, InputCapturer]:
-    """
-    Create server backend display and input components.
+    """Create server backend display and input components.
 
     Args:
         config: Loaded config.
@@ -178,8 +172,7 @@ def serverBackendComponents_create(
 
 
 def contextToClientMap_build(config: Config) -> dict[ScreenContext, str]:
-    """
-    Build context-to-client map from configured clients.
+    """Build context-to-client map from configured clients.
 
     Args:
         config: Loaded config.

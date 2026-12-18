@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import time
 from types import SimpleNamespace
-from typing import Any
-from typing import cast
+from typing import Any, cast
 
 from evdev import ecodes
 
 from tx2tx.common.types import EventType
-from tx2tx.wayland.helper_daemon import InputDeviceManager, UInputManager
-from tx2tx.wayland.helper_daemon import _POINTER_SOURCE_SWITCH_IDLE_SECONDS
-from tx2tx.wayland.helper_daemon import _READ_ERROR_DISABLE_THRESHOLD
+from tx2tx.wayland.helper_daemon import (
+    _POINTER_SOURCE_SWITCH_IDLE_SECONDS,
+    _READ_ERROR_DISABLE_THRESHOLD,
+    InputDeviceManager,
+    UInputManager,
+)
 
 
 class _FakeMouseDevice:
@@ -64,8 +66,7 @@ class TestUInputManagerWheelButton:
     """Tests for wheel-button injection translation to REL events."""
 
     def test_scrollButtonsInjectRelativeWheel_onlyOnPress(self) -> None:
-        """
-        Wheel buttons should emit REL wheel deltas only on press events.
+        """Wheel buttons should emit REL wheel deltas only on press events.
 
         Returns:
             None.
@@ -91,8 +92,7 @@ class TestInputDeviceManagerWheelCapture:
     """Tests for conversion from EV_REL wheel to synthetic button events."""
 
     def test_wheelRelativeEventRecordsPressReleasePairs(self) -> None:
-        """
-        Relative wheel motion should produce button press+release payload pairs.
+        """Relative wheel motion should produce button press+release payload pairs.
 
         Returns:
             None.
@@ -129,8 +129,7 @@ class TestInputDeviceManagerWheelCapture:
         assert recorded_events[0]["source_device"] == "/dev/input/event23"
 
     def test_wheelIgnored_whenDeviceNotGrabbed(self) -> None:
-        """
-        Wheel rel events should be ignored when source device is not grabbed.
+        """Wheel rel events should be ignored when source device is not grabbed.
 
         Returns:
             None.
@@ -161,8 +160,7 @@ class TestInputDeviceManagerWheelCapture:
         assert recorded_events == []
 
     def test_hiResWheelDeltaAccumulates_untilDetentThreshold(self) -> None:
-        """
-        Hi-res wheel deltas should accumulate and emit only after threshold.
+        """Hi-res wheel deltas should accumulate and emit only after threshold.
 
         Returns:
             None.
@@ -181,8 +179,7 @@ class TestInputDeviceManagerWheelCapture:
         assert second_detents == 1
 
     def test_hiResWheelJitterSuppressed_belowNoiseThreshold(self) -> None:
-        """
-        Tiny hi-res wheel deltas should be suppressed as jitter.
+        """Tiny hi-res wheel deltas should be suppressed as jitter.
 
         Returns:
             None.
@@ -201,8 +198,7 @@ class TestInputDeviceManagerReadFailureQuarantine:
     """Tests for flapping-device read-failure handling in helper loop."""
 
     def test_readFailureHandle_disablesDevice_afterThreshold(self) -> None:
-        """
-        Read failures should disable a device after configured threshold.
+        """Read failures should disable a device after configured threshold.
 
         Returns:
             None.
@@ -220,8 +216,7 @@ class TestInputDeviceManagerReadFailureQuarantine:
         assert 23 not in manager_any._read_error_count_by_fd
 
     def test_activeDevicesGet_filtersDisabledFds(self) -> None:
-        """
-        Active-device list should exclude disabled file descriptors.
+        """Active-device list should exclude disabled file descriptors.
 
         Returns:
             None.
@@ -243,8 +238,7 @@ class TestInputDeviceManagerPointerSourceSelection:
     """Tests for single-source REL pointer tracking in helper."""
 
     def test_pointerTrackingSourceEligible_allowsCurrentFd(self) -> None:
-        """
-        Current tracked fd should stay eligible for motion updates.
+        """Current tracked fd should stay eligible for motion updates.
 
         Returns:
             None.
@@ -256,8 +250,7 @@ class TestInputDeviceManagerPointerSourceSelection:
         assert manager._pointerTrackingSourceEligible_check(23) is True
 
     def test_pointerTrackingSourceEligible_blocksCompetingFd_beforeIdle(self) -> None:
-        """
-        Competing fd should be ignored while current source is active.
+        """Competing fd should be ignored while current source is active.
 
         Returns:
             None.
@@ -270,8 +263,7 @@ class TestInputDeviceManagerPointerSourceSelection:
         assert manager_any._pointer_tracking_fd == 23
 
     def test_pointerTrackingSourceEligible_switchesAfterIdleGap(self) -> None:
-        """
-        Competing fd should take over after idle timeout passes.
+        """Competing fd should take over after idle timeout passes.
 
         Returns:
             None.

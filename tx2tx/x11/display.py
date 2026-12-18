@@ -1,11 +1,13 @@
 """X11 display connection and management"""
 
+from __future__ import annotations
+
 import ctypes
 import logging
 import os
-import time
-from typing import Optional
-from Xlib import display as xdisplay, X
+
+from Xlib import X
+from Xlib import display as xdisplay
 from Xlib.display import Display
 from Xlib.ext import xtest
 
@@ -32,18 +34,14 @@ except OSError as e:
 
 
 def xfixes_hide_cursor_native(display: Display, window_id: int) -> bool:
-    """
-    Hide cursor using native XFixes library via ctypes.
-    
-    
-    
-    
+    """Hide cursor using native XFixes library via ctypes.
+
     Uses a persistent Display connection so hide/show work correctly.
-    
+
     Args:
         display: Python-xlib Display object
         window_id: X11 Window ID (unused - we get root from ctypes Display)
-    
+
     Returns:
         True if successful, False otherwise
     """
@@ -68,7 +66,9 @@ def xfixes_hide_cursor_native(display: Display, window_id: int) -> bool:
             _xfixes_root_window = libX11.XDefaultRootWindow(ctypes.c_void_p(_xfixes_display_ptr))
 
         # Call XFixesHideCursor(Display *dpy, Window window)
-        libXfixes.XFixesHideCursor(ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window))
+        libXfixes.XFixesHideCursor(
+            ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window)
+        )
         libX11.XFlush(ctypes.c_void_p(_xfixes_display_ptr))
 
         return True
@@ -78,18 +78,14 @@ def xfixes_hide_cursor_native(display: Display, window_id: int) -> bool:
 
 
 def xfixes_show_cursor_native(display: Display, window_id: int) -> bool:
-    """
-    Show cursor using native XFixes library via ctypes.
-    
-    
-    
-    
+    """Show cursor using native XFixes library via ctypes.
+
     Uses the same persistent Display connection as hide.
-    
+
     Args:
         display: Python-xlib Display object
         window_id: X11 Window ID (unused - we get root from ctypes Display)
-    
+
     Returns:
         True if successful, False otherwise
     """
@@ -100,7 +96,9 @@ def xfixes_show_cursor_native(display: Display, window_id: int) -> bool:
 
     try:
         # Call XFixesShowCursor(Display *dpy, Window window)
-        libXfixes.XFixesShowCursor(ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window))
+        libXfixes.XFixesShowCursor(
+            ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window)
+        )
         libX11.XFlush(ctypes.c_void_p(_xfixes_display_ptr))
 
         return True
@@ -110,12 +108,11 @@ def xfixes_show_cursor_native(display: Display, window_id: int) -> bool:
 
 
 def is_native_x11() -> bool:
-    """
-    Detect if running on native X11 vs Wayland/Crostini compositor.
-    
+    """Detect if running on native X11 vs Wayland/Crostini compositor.
+
     Args:
         None.
-    
+
     Returns:
         Result value.
     """
@@ -140,6 +137,7 @@ def is_native_x11() -> bool:
     # Default: assume native X11 if DISPLAY is set without Wayland indicators
     return "DISPLAY" in os.environ
 
+
 # X11 cursor font constants (from X11/cursorfont.h)
 # Each cursor shape has an even number; the mask is shape + 1
 XC_X_CURSOR = 0  # X shape
@@ -154,37 +152,35 @@ class DisplayManager:
 
     def __init__(
         self,
-        display_name: Optional[str] = None,
+        display_name: str | None = None,
         overlay_enabled: bool = False,
         x11native: bool = False,
     ) -> None:
-        """
-        Initialize display manager
-        
+        """Initialize display manager
+
         Args:
             display_name: display_name value.
             overlay_enabled: overlay_enabled value.
             x11native: x11native value.
-        
+
         Returns:
             Result value.
         """
-        self._display: Optional[Display] = None
-        self._display_name: Optional[str] = display_name
+        self._display: Display | None = None
+        self._display_name: str | None = display_name
         self._overlay_enabled: bool = overlay_enabled
         self._x11native: bool = x11native
         self._cursor_hidden: bool = False
-        self._blank_cursor: Optional[int] = None
-        self._remote_cursor: Optional[int] = None  # Gray X cursor for remote mode
+        self._blank_cursor: int | None = None
+        self._remote_cursor: int | None = None  # Gray X cursor for remote mode
         self._cursor_overlay_window = None  # Fullscreen overlay for cursor display
 
     def connection_establish(self) -> None:
-        """
-        Establish connection to X11 display
-        
+        """Establish connection to X11 display
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -193,8 +189,9 @@ class DisplayManager:
         # PyPI's python-xlib hardcodes /tmp/.X11-unix/, but termux has it at $PREFIX/tmp/.X11-unix/
         if "PREFIX" in os.environ:
             try:
-                from Xlib.support import unix_connect
                 import socket as socket_module
+
+                from Xlib.support import unix_connect
 
                 # Patch get_socket to use termux path
                 original_get_socket = unix_connect.get_socket
@@ -202,15 +199,14 @@ class DisplayManager:
                 def _termux_get_socket(
                     dname: str, protocol: object, host: object, dno: int
                 ) -> object:
-                    """
-                    Termux-specific socket locator that checks PREFIX/tmp before /tmp
-                    
+                    """Termux-specific socket locator that checks PREFIX/tmp before /tmp
+
                     Args:
                         dname: dname value.
                         protocol: protocol value.
                         host: host value.
                         dno: dno value.
-                    
+
                     Returns:
                         Result value.
                     """
@@ -235,12 +231,11 @@ class DisplayManager:
         self._display = xdisplay.Display(self._display_name)
 
     def connection_close(self) -> None:
-        """
-        Close X11 display connection
-        
+        """Close X11 display connection
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -250,12 +245,11 @@ class DisplayManager:
             self._display = None
 
     def display_get(self) -> Display:
-        """
-        Get X11 display object
-        
+        """Get X11 display object
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -264,12 +258,11 @@ class DisplayManager:
         return self._display
 
     def screenGeometry_get(self) -> Screen:
-        """
-        Get screen geometry (dimensions)
-        
+        """Get screen geometry (dimensions)
+
         Args:
             None.
-        
+
         Returns:
             Screen geometry.
         """
@@ -280,13 +273,12 @@ class DisplayManager:
 
         return Screen(width=geom.width, height=geom.height)
 
-    def __enter__(self) -> "DisplayManager":
-        """
-        Context manager entry
-        
+    def __enter__(self) -> DisplayManager:
+        """Context manager entry
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -295,14 +287,13 @@ class DisplayManager:
         return self
 
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
-        """
-        Context manager exit
-        
+        """Context manager exit
+
         Args:
             exc_type: exc_type value.
             exc_val: exc_val value.
             exc_tb: exc_tb value.
-        
+
         Returns:
             Result value.
         """
@@ -310,17 +301,14 @@ class DisplayManager:
         self.connection_close()
 
     def cursorPosition_set(self, position: Position) -> None:
-        """
-        Move cursor to absolute position using dual-method enforcement.
-        
-        
-        
+        """Move cursor to absolute position using dual-method enforcement.
+
         1. Native WarpPointer (Software layer)
         2. XTest Fake Input (Hardware layer)
-        
+
         Args:
             position: position value.
-        
+
         Returns:
             Result value.
         """
@@ -329,7 +317,7 @@ class DisplayManager:
             self.connection_sync()
         except Exception:
             pass
-            
+
         try:
             self.cursorPosition_setViaXTest(position)
             self.connection_sync()
@@ -337,23 +325,20 @@ class DisplayManager:
             pass
 
     def connection_sync(self) -> None:
-        """
-        Force synchronization on both the Python-xlib and native libX11 connections.
-        
-        
-        
+        """Force synchronization on both the Python-xlib and native libX11 connections.
+
         This ensures all pending commands are fully processed by the X server.
-        
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
         # 1. Sync Python-xlib connection
         if self._display:
             self._display.sync()
-        
+
         # 2. Sync Native libX11 connection (for XFixes)
         global _xfixes_display_ptr
         if _xfixes_display_ptr is not None and libX11 is not None:
@@ -363,12 +348,11 @@ class DisplayManager:
                 pass
 
     def cursorPosition_setViaWarpPointer(self, position: Position) -> None:
-        """
-        Move cursor using native X11 warp_pointer (works on native X11 only).
-        
+        """Move cursor using native X11 warp_pointer (works on native X11 only).
+
         Args:
             position: position value.
-        
+
         Returns:
             Result value.
         """
@@ -387,12 +371,11 @@ class DisplayManager:
         logger.debug(f"[X11] After warp: actual position = ({actual_x}, {actual_y})")
 
     def cursorPosition_setViaXTest(self, position: Position) -> None:
-        """
-        Move cursor using XTest fake_input (Crostini/Wayland workaround).
-        
+        """Move cursor using XTest fake_input (Crostini/Wayland workaround).
+
         Args:
             position: position value.
-        
+
         Returns:
             Result value.
         """
@@ -411,12 +394,11 @@ class DisplayManager:
         logger.debug(f"[X11] After XTest move: actual position = ({actual_x}, {actual_y})")
 
     def _ensure_blank_cursor(self) -> int:
-        """
-        Create a blank cursor if one doesn't exist
-        
+        """Create a blank cursor if one doesn't exist
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -456,16 +438,13 @@ class DisplayManager:
             return 0
 
     def _remoteCursor_create(self) -> int:
-        """
-        Create a gray X cursor to indicate remote control mode.
-        
-        
-        
+        """Create a gray X cursor to indicate remote control mode.
+
         Uses the standard X11 cursor font which is universally supported.
-        
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -500,12 +479,11 @@ class DisplayManager:
             return 0
 
     def _cursorOverlay_create(self) -> bool:
-        """
-        Create a fullscreen overlay window with the remote-mode cursor.
-        
+        """Create a fullscreen overlay window with the remote-mode cursor.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -555,19 +533,17 @@ class DisplayManager:
             return False
 
     def _cursorOverlay_show(self) -> bool:
-        """
-        Map (show) the cursor overlay window.
-        
+        """Map (show) the cursor overlay window.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
         """Map (show) the cursor overlay window."""
-        if self._cursor_overlay_window is None:
-            if not self._cursorOverlay_create():
-                return False
+        if self._cursor_overlay_window is None and not self._cursorOverlay_create():
+            return False
 
         try:
             display = self.display_get()
@@ -582,12 +558,11 @@ class DisplayManager:
             return False
 
     def _cursorOverlay_hide(self) -> None:
-        """
-        Unmap (hide) the cursor overlay window.
-        
+        """Unmap (hide) the cursor overlay window.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -604,12 +579,11 @@ class DisplayManager:
             logger.warning(f"Failed to hide cursor overlay: {e}")
 
     def cursor_hide(self) -> None:
-        """
-        Hide cursor or change to remote-mode indicator.
-        
+        """Hide cursor or change to remote-mode indicator.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -629,8 +603,7 @@ class DisplayManager:
             logger.warning("All cursor hiding methods failed")
 
     def _cursorHideNative_try(self, display, root_id: int, root) -> bool:
-        """
-        Try native X11 cursor hide sequence.
+        """Try native X11 cursor hide sequence.
 
         Args:
             display: X11 display object.
@@ -650,8 +623,7 @@ class DisplayManager:
         )
 
     def _cursorHideWaylandLike_try(self, display, root) -> bool:
-        """
-        Try Wayland/Crostini-compatible cursor hide sequence.
+        """Try Wayland/Crostini-compatible cursor hide sequence.
 
         Args:
             display: X11 display object.
@@ -672,8 +644,7 @@ class DisplayManager:
         )
 
     def _cursorOnRoot_set(self, root, display, use_blank: bool) -> bool:
-        """
-        Set root cursor to blank or remote-indicator cursor.
+        """Set root cursor to blank or remote-indicator cursor.
 
         Args:
             root: Root window object.
@@ -703,12 +674,11 @@ class DisplayManager:
             return False
 
     def cursor_show(self) -> None:
-        """
-        Show cursor (restore normal cursor appearance)
-        
+        """Show cursor (restore normal cursor appearance)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -738,12 +708,11 @@ class DisplayManager:
             logger.error(f"Failed to show cursor: {e}")
 
     def pointer_grab(self) -> None:
-        """
-        Grab pointer to capture all mouse events (prevents desktop from seeing them)
-        
+        """Grab pointer to capture all mouse events (prevents desktop from seeing them)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -771,12 +740,11 @@ class DisplayManager:
             raise RuntimeError(f"Failed to grab pointer: result {result}")
 
     def pointer_ungrab(self) -> None:
-        """
-        Release pointer grab (return mouse events to desktop)
-        
+        """Release pointer grab (return mouse events to desktop)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -786,12 +754,11 @@ class DisplayManager:
         logger.debug("Pointer ungrabbed")
 
     def keyboard_grab(self) -> None:
-        """
-        Grab keyboard to capture all keyboard events (prevents desktop from seeing them)
-        
+        """Grab keyboard to capture all keyboard events (prevents desktop from seeing them)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -813,12 +780,11 @@ class DisplayManager:
             raise RuntimeError(f"Failed to grab keyboard: result {result}")
 
     def keyboard_ungrab(self) -> None:
-        """
-        Release keyboard grab (return keyboard events to desktop)
-        
+        """Release keyboard grab (return keyboard events to desktop)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -826,4 +792,3 @@ class DisplayManager:
         display.ungrab_keyboard(X.CurrentTime)
         display.sync()
         logger.debug("Keyboard ungrabbed")
-

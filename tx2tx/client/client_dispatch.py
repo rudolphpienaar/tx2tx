@@ -1,5 +1,4 @@
-"""
-Client message-dispatch and event-injection policies.
+"""Client message-dispatch and event-injection policies.
 
 This module translates protocol messages into local injection operations and
 contains the mouse normalization policy used by the client runtime.
@@ -20,10 +19,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "serverMessage_handle",
-    "mouseMessage_handle",
-    "mouseEventForInjection_build",
     "keyMessage_handle",
+    "mouseEventForInjection_build",
+    "mouseMessage_handle",
+    "serverMessage_handle",
 ]
 
 
@@ -33,8 +32,7 @@ def serverMessage_handle(
     display_manager: DisplayBackend | None = None,
     software_cursor: SoftwareCursor | None = None,
 ) -> None:
-    """
-    Dispatch a single server message to the proper handler.
+    """Dispatch a single server message to the proper handler.
 
     Args:
         message:
@@ -76,8 +74,7 @@ def mouseMessage_handle(
     display_manager: DisplayBackend | None,
     software_cursor: SoftwareCursor | None,
 ) -> None:
-    """
-    Handle incoming mouse event message.
+    """Handle incoming mouse event message.
 
     Args:
         message:
@@ -119,8 +116,7 @@ def mouseEventForInjection_build(
     display_manager: DisplayBackend,
     software_cursor: SoftwareCursor | None,
 ) -> MouseEvent | None:
-    """
-    Build local injection mouse event from protocol mouse message.
+    """Build local injection mouse event from protocol mouse message.
 
     Args:
         mouse_event:
@@ -158,8 +154,7 @@ def mouseEventForInjection_build(
 
 
 def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
-    """
-    Handle incoming key event message.
+    """Handle incoming key event message.
 
     Args:
         message:

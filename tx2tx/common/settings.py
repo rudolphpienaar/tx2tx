@@ -18,7 +18,7 @@ Usage:
         ...
 """
 
-from typing import Optional
+from __future__ import annotations
 
 from tx2tx.common.config import Config
 
@@ -35,15 +35,14 @@ class Settings:
     configuration values and protocol constants.
     """
 
-    _instance: Optional["Settings"] = None
+    _instance: Settings | None = None
 
-    def __new__(cls) -> "Settings":
-        """
-        Ensure only one Settings instance exists
-        
+    def __new__(cls) -> Settings:
+        """Ensure only one Settings instance exists
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -53,12 +52,11 @@ class Settings:
         return cls._instance
 
     def __init__(self) -> None:
-        """
-        Initialize settings singleton (only runs once)
-        
+        """Initialize settings singleton (only runs once)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -66,15 +64,14 @@ class Settings:
         if hasattr(self, "_initialized"):
             return
         self._initialized = True
-        self._config: Optional[Config] = None
+        self._config: Config | None = None
 
     def initialize(self, config: Config) -> None:
-        """
-        Initialize with loaded configuration
-        
+        """Initialize with loaded configuration
+
         Args:
             config: config value.
-        
+
         Returns:
             Result value.
         """
@@ -175,12 +172,11 @@ class Settings:
 
     @property
     def config(self) -> Config:
-        """
-        Get loaded configuration object
-        
+        """Get loaded configuration object
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """

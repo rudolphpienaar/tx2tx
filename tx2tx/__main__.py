@@ -1,6 +1,9 @@
 """tx2tx unified entry point"""
 
+from __future__ import annotations
+
 import sys
+
 from tx2tx.cli import main
 
 if __name__ == "__main__":

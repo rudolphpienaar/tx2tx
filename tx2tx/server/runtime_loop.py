@@ -1,5 +1,4 @@
-"""
-Server polling-loop orchestration layer.
+"""Server polling-loop orchestration layer.
 
 This module isolates deterministic orchestration performed once per server
 polling tick. It does not encode transition-policy decisions directly; instead,
@@ -32,8 +31,7 @@ JumpHotkeyAction = ScreenContext | Literal["keyboard_resync"]
 
 
 class JumpHotkeyConfigProtocol(Protocol):
-    """
-    Runtime jump-hotkey configuration contract.
+    """Runtime jump-hotkey configuration contract.
 
     The polling loop intentionally depends on a minimal interface to reduce
     coupling with the full config model.
@@ -50,8 +48,7 @@ class JumpHotkeyConfigProtocol(Protocol):
 
 
 class ServerStateProtocol(Protocol):
-    """
-    Shared server-state read contract.
+    """Shared server-state read contract.
 
     The polling loop requires only current logical context.
     """
@@ -133,8 +130,7 @@ class JumpHotkeyEventsProcessProtocol(Protocol):
         modifier_state: int,
         jump_hotkey: JumpHotkeyConfigProtocol,
     ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
-        """
-        Parse jump-hotkey input sequence.
+        """Parse jump-hotkey input sequence.
 
         Returns parsed residual events and optional hotkey action.
         """
@@ -160,8 +156,7 @@ class JumpHotkeyActionApplyProtocol(Protocol):
 
 @dataclass
 class PollingLoopCallbacks:
-    """
-    Callback bundle used by polling-loop orchestration.
+    """Callback bundle used by polling-loop orchestration.
 
     Attributes:
         clientMessage_handle:
@@ -185,8 +180,7 @@ class PollingLoopCallbacks:
 
 @dataclass
 class PollingLoopDependencies:
-    """
-    Dependency bundle consumed by one polling-loop iteration.
+    """Dependency bundle consumed by one polling-loop iteration.
 
     Attributes:
         network:
@@ -238,8 +232,7 @@ def pollingLoop_process(
     server_state: ServerStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Execute one server polling-loop iteration.
+    """Execute one server polling-loop iteration.
 
     Processing sequence:
     1. Accept/process network input.
@@ -286,8 +279,7 @@ def pollingLoop_process(
 
 
 def networkMessages_process(deps: PollingLoopDependencies, callbacks: PollingLoopCallbacks) -> None:
-    """
-    Process transport side effects for one polling tick.
+    """Process transport side effects for one polling tick.
 
     This function accepts pending connections and drains inbound client data.
 
@@ -306,8 +298,7 @@ def networkMessages_process(deps: PollingLoopDependencies, callbacks: PollingLoo
 
 
 def disconnectPolicy_apply(deps: PollingLoopDependencies, logger: LoggerProtocol) -> bool:
-    """
-    Apply optional shutdown-on-disconnect policy.
+    """Apply optional shutdown-on-disconnect policy.
 
     Args:
         deps:
@@ -338,8 +329,7 @@ def disconnectPolicy_apply(deps: PollingLoopDependencies, logger: LoggerProtocol
 
 
 def pointerState_sample(deps: PollingLoopDependencies) -> tuple[Position, float]:
-    """
-    Sample pointer position and instantaneous velocity.
+    """Sample pointer position and instantaneous velocity.
 
     Args:
         deps:
@@ -359,8 +349,7 @@ def pointerTelemetry_log(
     screen_geometry: Screen,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Emit pointer telemetry logs for diagnostics.
+    """Emit pointer telemetry logs for diagnostics.
 
     Position logs are rate-limited to reduce steady-state noise. Near-edge logs
     remain high-fidelity to support transition debugging.
@@ -394,8 +383,7 @@ def pointerTelemetry_log(
 
 
 def pointerNearEdge_check(position: Position, screen_geometry: Screen) -> bool:
-    """
-    Check whether pointer is near any local screen edge.
+    """Check whether pointer is near any local screen edge.
 
     Args:
         position:
@@ -418,8 +406,7 @@ def contextDispatch_process(
     position: Position,
     velocity: float,
 ) -> bool:
-    """
-    Dispatch context-specific processing for one polling tick.
+    """Dispatch context-specific processing for one polling tick.
 
     Args:
         deps:
@@ -449,8 +436,7 @@ def centerContextDispatch_process(
     position: Position,
     velocity: float,
 ) -> bool:
-    """
-    Execute CENTER-context processing path.
+    """Execute CENTER-context processing path.
 
     Jump-hotkey handling is evaluated first because it may consume input and
     perform immediate context transition.
@@ -489,8 +475,7 @@ def centerJumpHotkey_process(
     callbacks: PollingLoopCallbacks,
     position: Position,
 ) -> bool:
-    """
-    Evaluate and apply jump-hotkey actions while in CENTER context.
+    """Evaluate and apply jump-hotkey actions while in CENTER context.
 
     Args:
         deps:
@@ -533,8 +518,7 @@ def remoteContextDispatch_process(
     position: Position,
     velocity: float,
 ) -> None:
-    """
-    Execute REMOTE-context processing path.
+    """Execute REMOTE-context processing path.
 
     Args:
         deps:
@@ -564,8 +548,7 @@ def remoteContextDispatch_process(
 
 
 def loopDelay_sleep(deps: PollingLoopDependencies) -> None:
-    """
-    Sleep for configured polling-loop delay.
+    """Sleep for configured polling-loop delay.
 
     Args:
         deps:

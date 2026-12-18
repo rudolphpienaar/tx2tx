@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from tx2tx.common.types import Position, Screen, ScreenContext
-from tx2tx.server.transition_state import _parkingPositionFromContext_get
-from tx2tx.server.transition_state import _remoteReturnTriggered_check
+from tx2tx.server.transition_state import (
+    _parkingPositionFromContext_get,
+    _remoteReturnTriggered_check,
+)
 
 
 class TestRemoteReturnTriggeredCheck:
     """Tests for REMOTE->CENTER return trigger guard and thresholds."""
 
     def test_returnSuppressed_withinPostSwitchGuardWindow(self) -> None:
-        """
-        Return must be suppressed immediately after entering REMOTE context.
+        """Return must be suppressed immediately after entering REMOTE context.
 
         Returns:
             None.
@@ -32,8 +33,7 @@ class TestParkingPositionFromContext:
     """Tests for REMOTE entry parking-position policy selection."""
 
     def test_centerParkingEnabled_returnsScreenCenter(self) -> None:
-        """
-        Center parking mode should place pointer at local screen midpoint.
+        """Center parking mode should place pointer at local screen midpoint.
 
         Returns:
             None.
@@ -47,8 +47,7 @@ class TestParkingPositionFromContext:
         assert parking_position == Position(x=1920, y=1080)
 
     def test_returnAllowed_afterGuard_whenBoundaryAndVelocitySatisfied(self) -> None:
-        """
-        Return should trigger after guard window when boundary and velocity match.
+        """Return should trigger after guard window when boundary and velocity match.
 
         Returns:
             None.
@@ -64,8 +63,7 @@ class TestParkingPositionFromContext:
         assert should_return
 
     def test_returnSuppressed_afterGuard_whenVelocityTooLow(self) -> None:
-        """
-        Return must stay suppressed when velocity threshold is not met.
+        """Return must stay suppressed when velocity threshold is not met.
 
         Returns:
             None.

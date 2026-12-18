@@ -1,5 +1,4 @@
-"""
-Server-side client handshake and control-plane message handling.
+"""Server-side client handshake and control-plane message handling.
 
 This module owns processing of inbound non-input client messages during server
 runtime. It keeps handshake semantics, duplicate-client eviction, and message
@@ -14,11 +13,11 @@ from tx2tx.protocol.message import Message, MessageType
 from tx2tx.server.network import ClientConnection, ServerNetwork
 
 __all__ = [
-    "clientMessage_handle",
-    "helloMessage_handle",
     "clientGeometryFromPayload_apply",
+    "clientMessage_handle",
     "clientNameFromPayload_apply",
     "duplicateNameClients_disconnect",
+    "helloMessage_handle",
 ]
 
 
@@ -44,8 +43,7 @@ def clientMessage_handle(
     network: ServerNetwork,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Process one client control-plane message.
+    """Process one client control-plane message.
 
     Args:
         client:
@@ -78,8 +76,7 @@ def helloMessage_handle(
     network: ServerNetwork,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Process HELLO handshake message and update client metadata.
+    """Process HELLO handshake message and update client metadata.
 
     Args:
         client:
@@ -108,8 +105,7 @@ def clientGeometryFromPayload_apply(
     client: ClientConnection,
     payload: dict[str, object],
 ) -> None:
-    """
-    Apply optional screen geometry metadata from handshake payload.
+    """Apply optional screen geometry metadata from handshake payload.
 
     Args:
         client:
@@ -135,8 +131,7 @@ def clientNameFromPayload_apply(
     network: ServerNetwork,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Apply normalized client name and evict stale duplicate-name clients.
+    """Apply normalized client name and evict stale duplicate-name clients.
 
     Args:
         client:
@@ -162,8 +157,7 @@ def duplicateNameClients_disconnect(
     network: ServerNetwork,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Disconnect older clients that collide on normalized logical name.
+    """Disconnect older clients that collide on normalized logical name.
 
     Args:
         client:

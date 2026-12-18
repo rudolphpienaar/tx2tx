@@ -1,5 +1,7 @@
 """Screen layout management and coordinate transformation"""
 
+from __future__ import annotations
+
 import logging
 from enum import Enum
 
@@ -30,12 +32,11 @@ class ScreenLayout:
     """Manages screen layout and coordinate transformations between server and client"""
 
     def __init__(self, client_position: ClientPosition) -> None:
-        """
-        Initialize screen layout
-        
+        """Initialize screen layout
+
         Args:
             client_position: client_position value.
-        
+
         Returns:
             Result value.
         """
@@ -43,12 +44,11 @@ class ScreenLayout:
 
     @property
     def client_position(self) -> ClientPosition:
-        """
-        Get configured client position
-        
+        """Get configured client position
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -56,12 +56,11 @@ class ScreenLayout:
         return self._client_position
 
     def clientTransition_check(self, server_edge: Direction) -> bool:
-        """
-        Determine if crossing this server edge should trigger transition to client
-        
+        """Determine if crossing this server edge should trigger transition to client
+
         Args:
             server_edge: Which edge of server screen was crossed
-        
+
         Returns:
             True if this edge leads to the configured client position
         """
@@ -78,12 +77,11 @@ class ScreenLayout:
         return edge_to_position.get(server_edge) == self._client_position
 
     def clientEntryEdge_get(self) -> Direction:
-        """
-        Get which edge the client should enter from based on client position
-        
+        """Get which edge the client should enter from based on client position
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -103,12 +101,11 @@ class ScreenLayout:
         return position_to_entry_edge[self._client_position]
 
     def serverReentryEdge_get(self) -> Direction:
-        """
-        Get which edge the server should be re-entered from when client exits
-        
+        """Get which edge the server should be re-entered from when client exits
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -133,17 +130,16 @@ class ScreenLayout:
         server_geometry: Screen,
         client_geometry: Screen,
     ) -> ScreenTransition:
-        """
-        Transform server exit coordinates to client entry coordinates
-        
+        """Transform server exit coordinates to client entry coordinates
+
         Args:
             server_transition: Server boundary crossing details
             server_geometry: Server screen dimensions
             client_geometry: Client screen dimensions
-        
+
         Returns:
             Transformed transition for client entry
-        
+
         Raises:
             ValueError: If screen geometries are invalid (zero or negative dimensions)
         """
@@ -234,17 +230,16 @@ class ScreenLayout:
         client_geometry: Screen,
         server_geometry: Screen,
     ) -> ScreenTransition:
-        """
-        Transform client exit coordinates to server re-entry coordinates
-        
+        """Transform client exit coordinates to server re-entry coordinates
+
         Args:
             client_transition: Client boundary crossing details
             client_geometry: Client screen dimensions
             server_geometry: Server screen dimensions
-        
+
         Returns:
             Transformed transition for server re-entry
-        
+
         Raises:
             ValueError: If screen geometries are invalid (zero or negative dimensions)
         """

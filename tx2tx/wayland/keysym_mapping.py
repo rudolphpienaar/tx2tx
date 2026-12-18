@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 _KEYCODE_TO_KEYNAME: dict[int, str] | None = None
 _KEYCODE_TO_KEYSYM: dict[int, int] | None = None
 
@@ -49,8 +47,7 @@ _SPECIAL_KEYSYM_BY_BASE: dict[str, str] = {
 
 
 def keysymNameFromKeyBase_get(base: str) -> str | None:
-    """
-    Map an evdev KEY_* base token to an X11 keysym name.
+    """Map an evdev KEY_* base token to an X11 keysym name.
 
     Args:
         base: Key name without KEY_ prefix.
@@ -70,8 +67,7 @@ def keysymNameFromKeyBase_get(base: str) -> str | None:
 
 
 def _mappingTables_init() -> bool:
-    """
-    Initialize evdev->keysym caches lazily.
+    """Initialize evdev->keysym caches lazily.
 
     Returns:
         True when mapping tables are available.
@@ -95,8 +91,7 @@ def _mappingTables_init() -> bool:
 
 
 def keynameMapping_build(key_items) -> dict[int, str]:
-    """
-    Build mapping from evdev keycode to key name.
+    """Build mapping from evdev keycode to key name.
 
     Args:
         key_items: Iterable of `(name, value)` tuples from evdev `ecodes.KEY`.
@@ -119,8 +114,7 @@ def keynameMapping_build(key_items) -> dict[int, str]:
 
 
 def keysymMapping_build(keyname_mapping: dict[int, str], xk_module) -> dict[int, int]:
-    """
-    Build mapping from evdev keycode to X11 keysym integer.
+    """Build mapping from evdev keycode to X11 keysym integer.
 
     Args:
         keyname_mapping: Keycode-to-name map.
@@ -141,9 +135,8 @@ def keysymMapping_build(keyname_mapping: dict[int, str], xk_module) -> dict[int,
     return keysym_mapping
 
 
-def keysymFromEvdevKeycode_get(keycode: int) -> Optional[int]:
-    """
-    Resolve X11 keysym from evdev keycode.
+def keysymFromEvdevKeycode_get(keycode: int) -> int | None:
+    """Resolve X11 keysym from evdev keycode.
 
     Args:
         keycode: evdev keycode.

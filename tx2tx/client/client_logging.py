@@ -1,5 +1,4 @@
-"""
-Client logging policy.
+"""Client logging policy.
 
 This module centralizes client logging setup and tx2tx version injection into
 log message formats.
@@ -15,8 +14,7 @@ __all__ = ["logging_setup"]
 
 
 def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
-    """
-    Configure client logging handlers and format.
+    """Configure client logging handlers and format.
 
     Args:
         level:

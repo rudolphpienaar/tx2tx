@@ -1,6 +1,9 @@
 """Unit tests for settings singleton"""
 
+from __future__ import annotations
+
 import pytest
+
 from tx2tx.common.config import (
     Config,
 )

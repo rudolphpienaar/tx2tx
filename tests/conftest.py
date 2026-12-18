@@ -4,10 +4,13 @@ This module provides common fixtures and test utilities used across
 unit and integration tests.
 """
 
-import pytest
+from __future__ import annotations
+
 import logging
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
+
+import pytest
 
 from tx2tx.common.config import Config, ConfigLoader
 from tx2tx.common.settings import settings

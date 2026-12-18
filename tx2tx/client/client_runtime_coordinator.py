@@ -1,5 +1,4 @@
-"""
-Client runtime coordinator.
+"""Client runtime coordinator.
 
 This module orchestrates client startup, backend wiring, network session
 lifecycle, and the receive/inject loop through explicit callback injection.
@@ -8,11 +7,10 @@ lifecycle, and the receive/inject loop through explicit callback injection.
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from tx2tx import BUILD_LABEL
 from tx2tx.client.bootstrap import (
@@ -36,11 +34,11 @@ if TYPE_CHECKING:
     from tx2tx.x11.software_cursor import SoftwareCursor
 
 __all__ = [
-    "ClientRuntimeResources",
     "ClientRunCallbacks",
+    "ClientRuntimeResources",
     "client_run",
-    "messageLoop_run",
     "messageLoopWithComponents_run",
+    "messageLoop_run",
 ]
 
 
@@ -92,8 +90,7 @@ class ServerMessageHandleProtocol(Protocol):
 
 @dataclass
 class ClientRunCallbacks:
-    """
-    Callback bundle used by client runtime coordinator.
+    """Callback bundle used by client runtime coordinator.
 
     Attributes:
         serverAddress_parse:
@@ -111,8 +108,7 @@ class ClientRunCallbacks:
 
 @dataclass
 class ClientRuntimeResources:
-    """
-    Runtime resources required by client message loop.
+    """Runtime resources required by client message loop.
 
     Attributes:
         config:
@@ -154,8 +150,7 @@ def client_run(
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Execute client startup and runtime loop lifecycle.
+    """Execute client startup and runtime loop lifecycle.
 
     Args:
         args:
@@ -174,8 +169,7 @@ def runtimeResources_initialize(
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> ClientRuntimeResources:
-    """
-    Initialize client runtime resources.
+    """Initialize client runtime resources.
 
     Args:
         args:
@@ -239,8 +233,7 @@ def startupConfiguration_log(
     port: int,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Emit startup configuration telemetry for client process.
+    """Emit startup configuration telemetry for client process.
 
     Args:
         args:
@@ -266,8 +259,7 @@ def injectionReadiness_validate(
     display_manager: DisplayBackend,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Validate backend injection readiness before network session start.
+    """Validate backend injection readiness before network session start.
 
     Args:
         event_injector:
@@ -291,8 +283,7 @@ def runtimeLoop_run(
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Execute connection lifecycle and process message loop.
+    """Execute connection lifecycle and process message loop.
 
     Args:
         resources:
@@ -326,8 +317,7 @@ def messageLoop_run(
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Run client receive/inject loop.
+    """Run client receive/inject loop.
 
     Args:
         resources:
@@ -357,8 +347,7 @@ def messageLoopWithComponents_run(
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Run client receive/inject loop from explicit components.
+    """Run client receive/inject loop from explicit components.
 
     Args:
         network:
@@ -398,8 +387,7 @@ def messageLoopWithComponents_run(
 
 
 def loopStep_process(resources: ClientRuntimeResources, callbacks: ClientRunCallbacks) -> None:
-    """
-    Process one loop step by receiving and dispatching all pending messages.
+    """Process one loop step by receiving and dispatching all pending messages.
 
     Args:
         resources:
@@ -423,8 +411,7 @@ def loopStepWithComponents_process(
     software_cursor: SoftwareCursor | None,
     callbacks: ClientRunCallbacks,
 ) -> None:
-    """
-    Process one loop step from explicit components.
+    """Process one loop step from explicit components.
 
     Args:
         network:

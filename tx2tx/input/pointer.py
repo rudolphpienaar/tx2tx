@@ -1,9 +1,10 @@
 """Backend-neutral pointer tracking and boundary detection."""
 
+from __future__ import annotations
+
 import logging
 import time
 from collections import deque
-from typing import Optional
 
 from tx2tx.common.settings import settings
 from tx2tx.common.types import Direction, Position, Screen, ScreenTransition
@@ -28,7 +29,7 @@ class PointerTracker:
             if velocity_threshold is not None
             else settings.DEFAULT_VELOCITY_THRESHOLD
         )
-        self._last_position: Optional[Position] = None
+        self._last_position: Position | None = None
         self._position_history: deque[tuple[Position, float]] = deque(
             maxlen=settings.POSITION_HISTORY_SIZE
         )
@@ -55,9 +56,7 @@ class PointerTracker:
         distance = abs(newest_pos.x - oldest_pos.x) + abs(newest_pos.y - oldest_pos.y)
         return distance / time_delta
 
-    def boundary_detect(
-        self, position: Position, geometry: Screen
-    ) -> Optional[ScreenTransition]:
+    def boundary_detect(self, position: Position, geometry: Screen) -> ScreenTransition | None:
         direction: Direction | None = self.boundaryDirectionFromPosition_get(position, geometry)
         if direction is None:
             self._edgeContact_reset()
@@ -110,9 +109,7 @@ class PointerTracker:
         self._edge_contact_samples = 0
 
     @staticmethod
-    def boundaryDirectionFromPosition_get(
-        position: Position, geometry: Screen
-    ) -> Direction | None:
+    def boundaryDirectionFromPosition_get(position: Position, geometry: Screen) -> Direction | None:
         if position.x <= 0:
             return Direction.LEFT
         if position.x >= geometry.width - 1:
@@ -128,5 +125,5 @@ class PointerTracker:
         self._last_position = None
         self._edgeContact_reset()
 
-    def positionLast_get(self) -> Optional[Position]:
+    def positionLast_get(self) -> Position | None:
         return self._last_position

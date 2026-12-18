@@ -15,8 +15,7 @@ class TestRemoteContextProcess:
     """Tests for remoteContext_process behavior."""
 
     def teardown_method(self) -> None:
-        """
-        Reset global server state after each test.
+        """Reset global server state after each test.
 
         Returns:
             None.
@@ -24,8 +23,7 @@ class TestRemoteContextProcess:
         server_state.reset()
 
     def test_keyboardForwarded_whenWarpEnforcementActive(self, monkeypatch) -> None:
-        """
-        Key events must still forward when warp enforcement path is active.
+        """Key events must still forward when warp enforcement path is active.
 
         Returns:
             None.

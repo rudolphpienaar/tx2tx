@@ -5,8 +5,8 @@ from __future__ import annotations
 from unittest.mock import Mock
 
 from tx2tx.protocol.message import Message, MessageBuilder, MessageType
-from tx2tx.server.network import ClientConnection, ServerNetwork
 from tx2tx.server import server_handshake
+from tx2tx.server.network import ClientConnection, ServerNetwork
 
 
 class TestServerHandshake:

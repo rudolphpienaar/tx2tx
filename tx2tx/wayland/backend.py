@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Optional
+from typing import Any
 
 from tx2tx.common.types import EventType, KeyEvent, MouseEvent, Position, Screen
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent, InputInjector
@@ -17,9 +17,8 @@ logger = logging.getLogger(__name__)
 _POINTER_HEALTH_LOG_INTERVAL_SECONDS: float = 5.0
 
 
-def _keysym_from_evdev(keycode: int) -> Optional[int]:
-    """
-    Best-effort mapping from evdev keycode to X11 keysym.
+def _keysym_from_evdev(keycode: int) -> int | None:
+    """Best-effort mapping from evdev keycode to X11 keysym.
 
     Args:
         keycode: evdev keycode
@@ -35,22 +34,21 @@ class WaylandDisplayBackend(DisplayBackend):
 
     def __init__(
         self,
-        helper_command: Optional[str],
-        screen_width: Optional[int],
-        screen_height: Optional[int],
+        helper_command: str | None,
+        screen_width: int | None,
+        screen_height: int | None,
         pointer_provider: str = "helper",
-        gnome_bridge_socket: Optional[str] = None,
+        gnome_bridge_socket: str | None = None,
     ) -> None:
-        """
-        Initialize Wayland display backend.
-        
+        """Initialize Wayland display backend.
+
         Args:
             helper_command: helper_command value.
             screen_width: screen_width value.
             screen_height: screen_height value.
             pointer_provider: pointer_provider value.
             gnome_bridge_socket: gnome_bridge_socket value.
-        
+
         Returns:
             Result value.
         """
@@ -60,10 +58,10 @@ class WaylandDisplayBackend(DisplayBackend):
                 "Provide --wayland-helper or set it in config."
             )
         self._helper: WaylandHelperClient = WaylandHelperClient(helper_command)
-        self._screen_override: Optional[Screen] = None
+        self._screen_override: Screen | None = None
         self._pointer_provider: str = pointer_provider
-        self._gnome_pointer_provider: Optional[GnomePointerProvider] = None
-        self._gnome_truth_bridge_provider: Optional[GnomeTruthBridgePointerProvider] = None
+        self._gnome_pointer_provider: GnomePointerProvider | None = None
+        self._gnome_truth_bridge_provider: GnomeTruthBridgePointerProvider | None = None
         self._cursor_hide_unsupported_warned: bool = False
         self._pointer_provider_fallback_count: int = 0
         self._pointer_health_last_log_seconds: float = 0.0
@@ -71,9 +69,7 @@ class WaylandDisplayBackend(DisplayBackend):
             self._gnome_pointer_provider = GnomePointerProvider()
         if pointer_provider == "gnome_bridge":
             if not gnome_bridge_socket:
-                raise RuntimeError(
-                    "Wayland gnome_bridge pointer provider requires a socket path."
-                )
+                raise RuntimeError("Wayland gnome_bridge pointer provider requires a socket path.")
             self._gnome_truth_bridge_provider = GnomeTruthBridgePointerProvider(
                 socket_path=gnome_bridge_socket
             )
@@ -81,12 +77,11 @@ class WaylandDisplayBackend(DisplayBackend):
             self._screen_override = Screen(width=screen_width, height=screen_height)
 
     def connection_establish(self) -> None:
-        """
-        Establish connection to the Wayland helper.
-        
+        """Establish connection to the Wayland helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -94,12 +89,11 @@ class WaylandDisplayBackend(DisplayBackend):
         self._helper.connection_establish()
 
     def connection_close(self) -> None:
-        """
-        Close connection to the Wayland helper.
-        
+        """Close connection to the Wayland helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -109,12 +103,11 @@ class WaylandDisplayBackend(DisplayBackend):
         self._helper.connection_close()
 
     def connection_sync(self) -> None:
-        """
-        Synchronize helper state.
-        
+        """Synchronize helper state.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -122,12 +115,11 @@ class WaylandDisplayBackend(DisplayBackend):
         self._helper.connection_sync()
 
     def screenGeometry_get(self) -> Screen:
-        """
-        Return screen geometry from helper or override.
-        
+        """Return screen geometry from helper or override.
+
         Args:
             None.
-        
+
         Returns:
             Screen geometry.
         """
@@ -139,12 +131,11 @@ class WaylandDisplayBackend(DisplayBackend):
         return Screen(width=width, height=height)
 
     def pointerPosition_get(self) -> Position:
-        """
-        Return current pointer position from helper.
-        
+        """Return current pointer position from helper.
+
         Args:
             None.
-        
+
         Returns:
             Pointer position.
         """
@@ -187,8 +178,7 @@ class WaylandDisplayBackend(DisplayBackend):
         source: str,
         sample_age_seconds: float | None,
     ) -> None:
-        """
-        Emit periodic pointer-provider health telemetry.
+        """Emit periodic pointer-provider health telemetry.
 
         Args:
             source:
@@ -213,12 +203,11 @@ class WaylandDisplayBackend(DisplayBackend):
         )
 
     def cursorPosition_set(self, position: Position) -> None:
-        """
-        Set cursor position via helper.
-        
+        """Set cursor position via helper.
+
         Args:
             position: position value.
-        
+
         Returns:
             Result value.
         """
@@ -226,12 +215,11 @@ class WaylandDisplayBackend(DisplayBackend):
         self._helper.cursorPosition_set(position.x, position.y)
 
     def pointer_grab(self) -> None:
-        """
-        Grab pointer via helper.
-        
+        """Grab pointer via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -256,12 +244,11 @@ class WaylandDisplayBackend(DisplayBackend):
             )
 
     def pointer_ungrab(self) -> None:
-        """
-        Release pointer grab via helper.
-        
+        """Release pointer grab via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -269,12 +256,11 @@ class WaylandDisplayBackend(DisplayBackend):
         _ = self._helper.pointer_ungrab()
 
     def keyboard_grab(self) -> None:
-        """
-        Grab keyboard via helper.
-        
+        """Grab keyboard via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -335,12 +321,11 @@ class WaylandDisplayBackend(DisplayBackend):
         )
 
     def keyboard_ungrab(self) -> None:
-        """
-        Release keyboard grab via helper.
-        
+        """Release keyboard grab via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -348,12 +333,11 @@ class WaylandDisplayBackend(DisplayBackend):
         _ = self._helper.keyboard_ungrab()
 
     def cursor_hide(self) -> None:
-        """
-        Hide cursor via helper.
-        
+        """Hide cursor via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -367,12 +351,11 @@ class WaylandDisplayBackend(DisplayBackend):
             self._cursor_hide_unsupported_warned = True
 
     def cursor_show(self) -> None:
-        """
-        Show cursor via helper.
-        
+        """Show cursor via helper.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -380,12 +363,11 @@ class WaylandDisplayBackend(DisplayBackend):
         _ = self._helper.cursor_show()
 
     def session_isNative_check(self) -> bool:
-        """
-        Return True if helper reports native session.
-        
+        """Return True if helper reports native session.
+
         Args:
             None.
-        
+
         Returns:
             True if session is native.
         """
@@ -393,12 +375,11 @@ class WaylandDisplayBackend(DisplayBackend):
         return self._helper.session_isNative_check()
 
     def helper_get(self) -> WaylandHelperClient:
-        """
-        Return underlying helper client.
-        
+        """Return underlying helper client.
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -410,12 +391,11 @@ class WaylandInputCapturer(InputCapturer):
     """Input capturer using Wayland helper event stream."""
 
     def __init__(self, display_backend: WaylandDisplayBackend) -> None:
-        """
-        Initialize Wayland input capturer.
-        
+        """Initialize Wayland input capturer.
+
         Args:
             display_backend: display_backend value.
-        
+
         Returns:
             Result value.
         """
@@ -424,12 +404,11 @@ class WaylandInputCapturer(InputCapturer):
         self._event_rate_window_count: int = 0
 
     def inputEvents_read(self) -> tuple[list[InputEvent], int]:
-        """
-        Read pending input events from helper.
-        
+        """Read pending input events from helper.
+
         Args:
             None.
-        
+
         Returns:
             Tuple of input events and modifier state.
         """
@@ -438,7 +417,7 @@ class WaylandInputCapturer(InputCapturer):
         events: list[InputEvent] = []
 
         for event in raw_events:
-            event_type: Optional[str] = event.get("event_type")
+            event_type: str | None = event.get("event_type")
             if event_type == EventType.MOUSE_BUTTON_PRESS.value:
                 events.append(
                     MouseEvent(
@@ -458,7 +437,7 @@ class WaylandInputCapturer(InputCapturer):
             elif event_type == EventType.KEY_PRESS.value:
                 linux_keycode: int = int(event["keycode"])
                 x11_keycode: int = linux_keycode + 8
-                keysym: Optional[int] = (
+                keysym: int | None = (
                     int(event["keysym"]) if event.get("keysym") is not None else None
                 )
                 if keysym is None:
@@ -475,15 +454,13 @@ class WaylandInputCapturer(InputCapturer):
                         event_type=EventType.KEY_PRESS,
                         keycode=x11_keycode,
                         keysym=keysym,
-                        state=(
-                            int(event["state"]) if event.get("state") is not None else None
-                        ),
+                        state=(int(event["state"]) if event.get("state") is not None else None),
                     )
                 )
             elif event_type == EventType.KEY_RELEASE.value:
                 linux_keycode: int = int(event["keycode"])
                 x11_keycode: int = linux_keycode + 8
-                keysym: Optional[int] = (
+                keysym: int | None = (
                     int(event["keysym"]) if event.get("keysym") is not None else None
                 )
                 if keysym is None:
@@ -500,17 +477,14 @@ class WaylandInputCapturer(InputCapturer):
                         event_type=EventType.KEY_RELEASE,
                         keycode=x11_keycode,
                         keysym=keysym,
-                        state=(
-                            int(event["state"]) if event.get("state") is not None else None
-                        ),
+                        state=(int(event["state"]) if event.get("state") is not None else None),
                     )
                 )
 
         return events, modifier_state
 
     def _eventRateTelemetry_record(self, raw_event_count: int) -> None:
-        """
-        Record helper event volume and report sustained abnormal rates.
+        """Record helper event volume and report sustained abnormal rates.
 
         Args:
             raw_event_count: Number of raw helper events from one poll.
@@ -539,24 +513,22 @@ class WaylandInputInjector(InputInjector):
     """Input injector using Wayland helper injection."""
 
     def __init__(self, display_backend: WaylandDisplayBackend) -> None:
-        """
-        Initialize Wayland input injector.
-        
+        """Initialize Wayland input injector.
+
         Args:
             display_backend: display_backend value.
-        
+
         Returns:
             Result value.
         """
         self._display_backend: WaylandDisplayBackend = display_backend
 
     def injectionReady_check(self) -> bool:
-        """
-        Return True if helper injection is available.
-        
+        """Return True if helper injection is available.
+
         Args:
             None.
-        
+
         Returns:
             True if input injection is supported.
         """
@@ -564,12 +536,11 @@ class WaylandInputInjector(InputInjector):
         return True
 
     def mouseEvent_inject(self, event: MouseEvent) -> None:
-        """
-        Inject a mouse event via helper.
-        
+        """Inject a mouse event via helper.
+
         Args:
             event: event value.
-        
+
         Returns:
             Result value.
         """
@@ -583,12 +554,11 @@ class WaylandInputInjector(InputInjector):
         self._display_backend.helper_get().mouseEvent_inject(payload)
 
     def keyEvent_inject(self, event: KeyEvent) -> None:
-        """
-        Inject a key event via helper.
-        
+        """Inject a key event via helper.
+
         Args:
             event: event value.
-        
+
         Returns:
             Result value.
         """

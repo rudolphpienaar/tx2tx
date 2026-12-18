@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputInjector
 
 
 def serverBackend_create(
     backend_name: str,
-    display_name: Optional[str],
+    display_name: str | None,
     overlay_enabled: bool,
     x11native: bool,
-    wayland_helper: Optional[str],
-    wayland_screen_width: Optional[int],
-    wayland_screen_height: Optional[int],
+    wayland_helper: str | None,
+    wayland_screen_width: int | None,
+    wayland_screen_height: int | None,
     wayland_pointer_provider: str = "helper",
-    wayland_gnome_bridge_socket: Optional[str] = None,
+    wayland_gnome_bridge_socket: str | None = None,
 ) -> tuple[DisplayBackend, InputCapturer]:
-    """
-    Create server-side backend components.
-    
+    """Create server-side backend components.
+
     Args:
         backend_name: Backend identifier (e.g., "x11", "wayland")
         display_name: Display name (backend-specific)
@@ -31,7 +28,7 @@ def serverBackend_create(
         wayland_screen_height: Optional screen height override (Wayland)
         wayland_pointer_provider: Wayland pointer coordinate provider
         wayland_gnome_bridge_socket: GNOME truth-bridge socket path (Wayland)
-    
+
     Returns:
         Tuple of (DisplayBackend, InputCapturer)
     """
@@ -64,17 +61,16 @@ def serverBackend_create(
 
 def clientBackend_create(
     backend_name: str,
-    display_name: Optional[str],
-    wayland_helper: Optional[str],
+    display_name: str | None,
+    wayland_helper: str | None,
 ) -> tuple[DisplayBackend, InputInjector]:
-    """
-    Create client-side backend components.
-    
+    """Create client-side backend components.
+
     Args:
         backend_name: Backend identifier (e.g., "x11", "wayland")
         display_name: Display name (backend-specific)
         wayland_helper: Helper command for Wayland backend
-    
+
     Returns:
         Tuple of (DisplayBackend, InputInjector)
     """

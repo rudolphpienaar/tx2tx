@@ -1,5 +1,4 @@
-"""
-TCP client transport for tx2tx.
+"""TCP client transport for tx2tx.
 
 This module owns connection lifecycle, handshake transmission, and message I/O
 for the tx2tx client process.
@@ -21,8 +20,7 @@ MAX_BUFFER_SIZE = 1024 * 1024
 
 
 class ClientNetwork:
-    """
-    TCP transport used by the tx2tx client runtime.
+    """TCP transport used by the tx2tx client runtime.
 
     The transport supports optional reconnect policy and newline-delimited
     protocol message framing.
@@ -36,8 +34,7 @@ class ClientNetwork:
         reconnect_max_attempts: int = 5,
         reconnect_delay: float = 2.0,
     ) -> None:
-        """
-        Initialize client network transport configuration.
+        """Initialize client network transport configuration.
 
         Args:
             host:
@@ -72,8 +69,7 @@ class ClientNetwork:
         screen_height: int | None = None,
         client_name: str | None = None,
     ) -> None:
-        """
-        Establish server connection and send client hello.
+        """Establish server connection and send client hello.
 
         Args:
             screen_width:
@@ -102,8 +98,7 @@ class ClientNetwork:
         screen_height: int | None,
         client_name: str | None,
     ) -> None:
-        """
-        Persist hello metadata for initial connect and future reconnects.
+        """Persist hello metadata for initial connect and future reconnects.
 
         Args:
             screen_width:
@@ -121,8 +116,7 @@ class ClientNetwork:
             self._hello_client_name = client_name
 
     def reconnectAttempts_available(self) -> bool:
-        """
-        Check whether another connect attempt is available.
+        """Check whether another connect attempt is available.
 
         Returns:
             `True` when attempts remain, else `False`.
@@ -130,8 +124,7 @@ class ClientNetwork:
         return self.reconnect_attempts < self.reconnect_max_attempts
 
     def connectionAttempt_try(self) -> bool:
-        """
-        Attempt one connect+hello sequence.
+        """Attempt one connect+hello sequence.
 
         Returns:
             `True` when connection succeeds, else `False`.
@@ -145,13 +138,12 @@ class ClientNetwork:
             logger.info("Connected to server %s:%s", self.host, self.port)
             self.helloMessage_send()
             return True
-        except (socket.error, OSError) as exc:
+        except OSError as exc:
             self.connectionAttemptFailed_handle(exc)
             return False
 
     def helloMessage_send(self) -> None:
-        """
-        Send hello message with persisted screen metadata.
+        """Send hello message with persisted screen metadata.
 
         Raises:
             ConnectionError:
@@ -165,8 +157,7 @@ class ClientNetwork:
         self.message_send(hello_msg)
 
     def connectionAttemptFailed_handle(self, error: Exception) -> None:
-        """
-        Handle failed connection attempt and retry backoff policy.
+        """Handle failed connection attempt and retry backoff policy.
 
         Args:
             error:
@@ -189,8 +180,7 @@ class ClientNetwork:
         time.sleep(self.reconnect_delay)
 
     def socket_cleanup(self) -> None:
-        """
-        Close and reset socket handle.
+        """Close and reset socket handle.
 
         This helper suppresses close errors intentionally because the caller is
         already in an error-recovery path.
@@ -205,8 +195,7 @@ class ClientNetwork:
         self.is_connected = False
 
     def connection_close(self) -> None:
-        """
-        Close connection to server.
+        """Close connection to server.
 
         This method is idempotent.
         """
@@ -221,8 +210,7 @@ class ClientNetwork:
         logger.info("Connection closed")
 
     def message_send(self, message: Message) -> None:
-        """
-        Send protocol message to server.
+        """Send protocol message to server.
 
         Args:
             message:
@@ -238,13 +226,12 @@ class ClientNetwork:
         try:
             data: str = message.json_serialize() + "\n"
             self.socket.sendall(data.encode("utf-8"))
-        except (socket.error, OSError) as exc:
+        except OSError as exc:
             self.is_connected = False
             raise ConnectionError(f"Failed to send message: {exc}") from exc
 
     def messages_receive(self) -> list[Message]:
-        """
-        Receive and decode available server messages.
+        """Receive and decode available server messages.
 
         Returns:
             List of parsed protocol messages.
@@ -270,13 +257,12 @@ class ClientNetwork:
             self.bufferOverflow_validate(decoded)
             self.buffer += decoded
             return self.bufferMessages_parse()
-        except (socket.error, UnicodeDecodeError) as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             self.is_connected = False
             raise ConnectionError(f"Socket error: {exc}") from exc
 
     def bufferOverflow_validate(self, decoded: str) -> None:
-        """
-        Validate buffered payload does not exceed configured cap.
+        """Validate buffered payload does not exceed configured cap.
 
         Args:
             decoded:
@@ -293,8 +279,7 @@ class ClientNetwork:
         raise ConnectionError("Buffer size limit exceeded")
 
     def bufferMessages_parse(self) -> list[Message]:
-        """
-        Parse newline-delimited messages from internal buffer.
+        """Parse newline-delimited messages from internal buffer.
 
         Returns:
             List of successfully parsed protocol messages.
@@ -314,8 +299,7 @@ class ClientNetwork:
         return messages
 
     def reconnection_attempt(self) -> bool:
-        """
-        Attempt reconnect using persisted hello metadata.
+        """Attempt reconnect using persisted hello metadata.
 
         Returns:
             `True` when reconnect succeeds, else `False`.
@@ -339,8 +323,7 @@ class ClientNetwork:
             return False
 
     def connectionStatus_check(self) -> bool:
-        """
-        Check connection status.
+        """Check connection status.
 
         Returns:
             `True` when connected, else `False`.

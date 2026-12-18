@@ -1,5 +1,4 @@
-"""
-Server transition-policy implementation.
+"""Server transition-policy implementation.
 
 This module owns CENTER<->REMOTE transition policy and REMOTE-mode dispatch
 behavior. It is intentionally isolated from polling-loop mechanics so the
@@ -169,8 +168,7 @@ class RemoteInputEventsSendProtocol(Protocol):
 
 @dataclass
 class TransitionCallbacks:
-    """
-    Injected behavior hooks required by transition policy.
+    """Injected behavior hooks required by transition policy.
 
     Attributes:
         panicKey_check:
@@ -196,8 +194,7 @@ class TransitionCallbacks:
 
 
 def contextFromDirection_get(direction: Direction) -> ScreenContext | None:
-    """
-    Convert pointer boundary direction to logical target context.
+    """Convert pointer boundary direction to logical target context.
 
     Args:
         direction:
@@ -221,8 +218,7 @@ def transitionTargetClient_resolve(
     context_to_client: dict[ScreenContext, str],
     logger: LoggerProtocol,
 ) -> tuple[str, ClientConnection] | None:
-    """
-    Resolve connected target client for a requested context.
+    """Resolve connected target client for a requested context.
 
     Args:
         network:
@@ -259,8 +255,7 @@ def transitionParkingPosition_get(
     transition_position: Position,
     screen_geometry: Screen,
 ) -> Position:
-    """
-    Compute local parking position after CENTER->REMOTE transition.
+    """Compute local parking position after CENTER->REMOTE transition.
 
     Args:
         direction:
@@ -289,8 +284,7 @@ def _parkingPositionFromContext_get(
     screen_geometry: Screen,
     center_parking_enabled: bool = False,
 ) -> Position:
-    """
-    Resolve parking position for explicit target context.
+    """Resolve parking position for explicit target context.
 
     Args:
         target_context:
@@ -331,8 +325,7 @@ def remoteContextEnter_process(
     logger: LoggerProtocol,
     center_parking_enabled: bool = False,
 ) -> bool:
-    """
-    Transition from CENTER into specific REMOTE context.
+    """Transition from CENTER into specific REMOTE context.
 
     Args:
         network:
@@ -413,8 +406,7 @@ def jumpHotkeyAction_apply(
     logger: LoggerProtocol,
     state_revertToCenter: StateRevertToCenterProtocol,
 ) -> bool:
-    """
-    Apply jump-hotkey transition request.
+    """Apply jump-hotkey transition request.
 
     Args:
         action:
@@ -492,8 +484,7 @@ def centerContext_process(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Process CENTER-context boundary transitions.
+    """Process CENTER-context boundary transitions.
 
     Args:
         network:
@@ -548,8 +539,7 @@ def centerContext_process(
 
 
 def _hysteresisActive_check(server_state: RuntimeStateProtocol) -> bool:
-    """
-    Check whether center transition hysteresis is currently active.
+    """Check whether center transition hysteresis is currently active.
 
     Args:
         server_state:
@@ -569,8 +559,7 @@ def _transitionTelemetry_log(
     target_context: ScreenContext,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Emit transition telemetry for edge crossing event.
+    """Emit transition telemetry for edge crossing event.
 
     Args:
         transition_position:
@@ -605,8 +594,7 @@ def _transitionEnter_attempt(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Attempt REMOTE context entry and apply safety rollback on failure.
+    """Attempt REMOTE context entry and apply safety rollback on failure.
 
     Args:
         network:
@@ -655,8 +643,7 @@ def _transitionFailure_recover(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Recover to CENTER state after transition setup failure.
+    """Recover to CENTER state after transition setup failure.
 
     Args:
         display_manager:
@@ -683,8 +670,7 @@ def remoteTargetClientName_get(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> str | None:
-    """
-    Resolve active remote target client name from state and mapping.
+    """Resolve active remote target client name from state and mapping.
 
     Args:
         context_to_client:
@@ -720,8 +706,7 @@ def remoteWarpEnforcement_apply(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
-    """
-    Enforce early REMOTE warp when compositor drifts pointer post-transition.
+    """Enforce early REMOTE warp when compositor drifts pointer post-transition.
 
     Args:
         display_manager:
@@ -774,8 +759,7 @@ def _remoteEnforcementTargetPosition_get(
     position: Position,
     screen_geometry: Screen,
 ) -> Position | None:
-    """
-    Resolve temporary enforcement target for current REMOTE context.
+    """Resolve temporary enforcement target for current REMOTE context.
 
     Args:
         context:
@@ -800,8 +784,7 @@ def remoteReturnBoundary_check(
     position: Position,
     screen_geometry: Screen,
 ) -> bool:
-    """
-    Check if pointer reached REMOTE->CENTER return boundary.
+    """Check if pointer reached REMOTE->CENTER return boundary.
 
     Args:
         context:
@@ -836,8 +819,7 @@ def remoteReturn_process(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Process REMOTE->CENTER return transition.
+    """Process REMOTE->CENTER return transition.
 
     Args:
         network:
@@ -878,8 +860,7 @@ def _remoteSoftwareCursor_hide(
     network: ServerNetwork,
     target_client_name: str | None,
 ) -> None:
-    """
-    Hide remote software cursor during REMOTE->CENTER return.
+    """Hide remote software cursor during REMOTE->CENTER return.
 
     Args:
         network:
@@ -898,8 +879,7 @@ def _remoteSoftwareCursor_hide(
 
 
 def _localInputUnlock_bestEffort(display_manager: DisplayBackend) -> None:
-    """
-    Best-effort local input unlock used after transition failure.
+    """Best-effort local input unlock used after transition failure.
 
     Args:
         display_manager:
@@ -924,8 +904,7 @@ def remoteMotionPosition_send(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
-    """
-    Send pointer move event to active remote client when position changed.
+    """Send pointer move event to active remote client when position changed.
 
     Args:
         network:
@@ -985,8 +964,7 @@ def remoteInputEvents_send(
     state_revertToCenter: StateRevertToCenterProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Forward captured keyboard/button events to active remote client.
+    """Forward captured keyboard/button events to active remote client.
 
     Args:
         network:
@@ -1024,8 +1002,7 @@ def _inputEventMessage_build(
     screen_geometry: Screen,
     logger: LoggerProtocol,
 ) -> Message | None:
-    """
-    Build outbound protocol message for one captured input event.
+    """Build outbound protocol message for one captured input event.
 
     Args:
         event:
@@ -1071,8 +1048,7 @@ def remoteContext_process(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Execute one REMOTE-context processing step.
+    """Execute one REMOTE-context processing step.
 
     Args:
         network:
@@ -1207,8 +1183,7 @@ def _remoteUnmappedTarget_recover(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Recover when current REMOTE context has no resolvable target client.
+    """Recover when current REMOTE context has no resolvable target client.
 
     Args:
         input_capturer:
@@ -1253,8 +1228,7 @@ def _remoteWarpEnforcedAndHandled(
     server_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
-    """
-    Handle early-return branch when REMOTE warp enforcement is applied.
+    """Handle early-return branch when REMOTE warp enforcement is applied.
 
     Args:
         display_manager:
@@ -1326,8 +1300,7 @@ def _remoteReturnTriggered_check(
     velocity_threshold: float,
     remote_switch_age_seconds: float,
 ) -> bool:
-    """
-    Evaluate whether REMOTE->CENTER return boundary and velocity are satisfied.
+    """Evaluate whether REMOTE->CENTER return boundary and velocity are satisfied.
 
     Args:
         context:
@@ -1369,8 +1342,7 @@ def _remoteInputPhase_process(
     callbacks: TransitionCallbacks,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Process REMOTE input phase: capture, hotkey/panic checks, and forwarding.
+    """Process REMOTE input phase: capture, hotkey/panic checks, and forwarding.
 
     Args:
         network:

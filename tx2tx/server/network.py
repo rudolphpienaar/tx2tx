@@ -1,9 +1,11 @@
 """TCP server for tx2tx event broadcasting"""
 
+from __future__ import annotations
+
 import logging
 import select
 import socket
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 from tx2tx.protocol.message import Message, MessageBuilder
 
@@ -17,13 +19,12 @@ class ClientConnection:
     """Represents a connected client"""
 
     def __init__(self, client_socket: socket.socket, address: tuple[str, int]) -> None:
-        """
-        Initialize client connection
-        
+        """Initialize client connection
+
         Args:
             client_socket: client_socket value.
             address: address value.
-        
+
         Returns:
             Result value.
         """
@@ -35,12 +36,11 @@ class ClientConnection:
         self.name: str | None = None
 
     def message_send(self, message: Message) -> None:
-        """
-        Send message to client
-        
+        """Send message to client
+
         Args:
             message: message value.
-        
+
         Returns:
             None.
         """
@@ -48,13 +48,12 @@ class ClientConnection:
         self.socket.sendall(data.encode("utf-8"))
         # Removed debug log - too noisy
 
-    def data_receive(self) -> List[Message]:
-        """
-        Receive data from client and parse into messages
-        
+    def data_receive(self) -> list[Message]:
+        """Receive data from client and parse into messages
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -75,7 +74,7 @@ class ClientConnection:
             self.buffer += decoded
 
             # Parse complete messages (newline-delimited)
-            messages: List[Message] = []
+            messages: list[Message] = []
             while "\n" in self.buffer:
                 line, self.buffer = self.buffer.split("\n", 1)
                 if line.strip():
@@ -88,16 +87,15 @@ class ClientConnection:
 
             return messages
 
-        except (socket.error, UnicodeDecodeError) as e:
+        except (OSError, UnicodeDecodeError) as e:
             raise ConnectionError(f"Socket error: {e}")
 
     def connection_close(self) -> None:
-        """
-        Close connection to client
-        
+        """Close connection to client
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -112,31 +110,29 @@ class ServerNetwork:
     """TCP server for accepting and managing client connections"""
 
     def __init__(self, host: str, port: int, max_clients: int = 1) -> None:
-        """
-        Initialize server network
-        
+        """Initialize server network
+
         Args:
             host: host value.
             port: port value.
             max_clients: max_clients value.
-        
+
         Returns:
             Result value.
         """
         self.host: str = host
         self.port: int = port
         self.max_clients: int = max_clients
-        self.server_socket: Optional[socket.socket] = None
-        self.clients: List[ClientConnection] = []
+        self.server_socket: socket.socket | None = None
+        self.clients: list[ClientConnection] = []
         self.is_running: bool = False
 
     def server_start(self) -> None:
-        """
-        Start TCP server and begin listening for connections
-        
+        """Start TCP server and begin listening for connections
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -150,12 +146,11 @@ class ServerNetwork:
         logger.info(f"Server listening on {self.host}:{self.port}")
 
     def server_stop(self) -> None:
-        """
-        Stop server and close all connections
-        
+        """Stop server and close all connections
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -178,12 +173,11 @@ class ServerNetwork:
         logger.info("Server stopped")
 
     def connections_accept(self) -> None:
-        """
-        Accept pending client connections (non-blocking)
-        
+        """Accept pending client connections (non-blocking)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -219,12 +213,11 @@ class ServerNetwork:
             logger.error(f"Error accepting connection: {e}")
 
     def client_disconnect(self, client: ClientConnection) -> None:
-        """
-        Disconnect a client
-        
+        """Disconnect a client
+
         Args:
             client: client value.
-        
+
         Returns:
             Result value.
         """
@@ -236,12 +229,11 @@ class ServerNetwork:
     def clientData_receive(
         self, message_handler: Callable[[ClientConnection, Message], None]
     ) -> None:
-        """
-        Receive data from all connected clients (non-blocking)
-        
+        """Receive data from all connected clients (non-blocking)
+
         Args:
             message_handler: message_handler value.
-        
+
         Returns:
             Result value.
         """
@@ -264,12 +256,11 @@ class ServerNetwork:
                 self.client_disconnect(client)
 
     def messageToAll_broadcast(self, message: Message) -> None:
-        """
-        Broadcast message to all connected clients
-        
+        """Broadcast message to all connected clients
+
         Args:
             message: message value.
-        
+
         Returns:
             Result value.
         """
@@ -281,13 +272,12 @@ class ServerNetwork:
                 self.client_disconnect(client)
 
     def messageToClient_send(self, client_name: str, message: Message) -> bool:
-        """
-        Send message to a specific client by name
-        
+        """Send message to a specific client by name
+
         Args:
             client_name: Name of client to send to
             message: Message to send
-        
+
         Returns:
             True if sent, False if client not found
         """
@@ -304,8 +294,7 @@ class ServerNetwork:
         return False
 
     def clientByName_get(self, client_name: str) -> ClientConnection | None:
-        """
-        Resolve a target client for a configured client name.
+        """Resolve a target client for a configured client name.
 
         Args:
             client_name: Configured client name.
@@ -330,12 +319,11 @@ class ServerNetwork:
         return None
 
     def clients_count(self) -> int:
-        """
-        Get number of connected clients
-        
+        """Get number of connected clients
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """

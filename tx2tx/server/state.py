@@ -1,12 +1,14 @@
 """Server runtime-state model and singleton binding."""
 
-from typing import Optional, Protocol
+from __future__ import annotations
+
+from typing import Protocol
+
 from tx2tx.common.types import Position, ScreenContext
 
 
 class RuntimeStateProtocol(Protocol):
-    """
-    Runtime-state contract consumed by server runtime and transition policy.
+    """Runtime-state contract consumed by server runtime and transition policy.
 
     This protocol allows runtime policy code to depend on explicit state
     capabilities instead of a concrete singleton implementation.
@@ -41,23 +43,21 @@ class RuntimeStateProtocol(Protocol):
 
 
 class ServerState:
-    """
-    Singleton class to manage server state across the event loop.
+    """Singleton class to manage server state across the event loop.
 
     This provides a clean way to track state that needs to be accessed
     and modified across different parts of the server logic without
     passing mutable references around.
     """
 
-    _instance: Optional["ServerState"] = None
+    _instance: ServerState | None = None
 
-    def __new__(cls) -> "ServerState":
-        """
-        Ensure only one instance exists (singleton pattern)
-        
+    def __new__(cls) -> ServerState:
+        """Ensure only one instance exists (singleton pattern)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -68,12 +68,11 @@ class ServerState:
         return cls._instance
 
     def __init__(self) -> None:
-        """
-        Initialize state variables (only once)
-        
+        """Initialize state variables (only once)
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -86,34 +85,33 @@ class ServerState:
 
         # Timestamp of last transition to CENTER context
         self.last_center_switch_time: float = 0.0
-        
+
         # Timestamp of last transition to REMOTE context (WEST/EAST/etc)
         self.last_remote_switch_time: float = 0.0
 
         # Boundary crossing state
         self.boundary_crossed: bool = False
-        self.target_warp_position: Optional[Position] = None
+        self.target_warp_position: Position | None = None
 
         # Last sent position to client (to avoid sending duplicates)
-        self.last_sent_position: Optional[Position] = None
+        self.last_sent_position: Position | None = None
 
         # Active remote target client name for current non-CENTER context.
-        self.active_remote_client_name: Optional[str] = None
+        self.active_remote_client_name: str | None = None
 
         # Jump-hotkey state machine fields.
         self.jump_hotkey_armed_until: float = 0.0
         self.jump_hotkey_swallow_keysyms: set[int] = set()
-        self.jump_hotkey_pending_target_context: Optional[ScreenContext] = None
+        self.jump_hotkey_pending_target_context: ScreenContext | None = None
 
         self._initialized = True
 
     def reset(self) -> None:
-        """
-        Reset state to initial values
-        
+        """Reset state to initial values
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -130,12 +128,11 @@ class ServerState:
         self.jump_hotkey_pending_target_context = None
 
     def boundaryCrossed_set(self, target_position: Position) -> None:
-        """
-        Mark that a boundary has been crossed and cursor needs warping
-        
+        """Mark that a boundary has been crossed and cursor needs warping
+
         Args:
             target_position: target_position value.
-        
+
         Returns:
             Result value.
         """
@@ -143,12 +140,11 @@ class ServerState:
         self.target_warp_position = target_position
 
     def boundaryCrossed_clear(self) -> None:
-        """
-        Clear boundary crossing state after successful warp
-        
+        """Clear boundary crossing state after successful warp
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """
@@ -157,12 +153,11 @@ class ServerState:
         self.target_warp_position = None
 
     def positionChanged_check(self, current_position: Position) -> bool:
-        """
-        Check if position has changed since last sent
-        
+        """Check if position has changed since last sent
+
         Args:
             current_position: Current cursor position
-        
+
         Returns:
             True if position changed, False if same as last sent
         """
@@ -176,25 +171,23 @@ class ServerState:
         )
 
     def lastSentPosition_update(self, position: Position) -> None:
-        """
-        Update last sent position after sending coordinates
-        
+        """Update last sent position after sending coordinates
+
         Args:
             position: position value.
-        
+
         Returns:
             Result value.
         """
         self.last_sent_position = position
 
     @classmethod
-    def instance_get(cls) -> "ServerState":
-        """
-        Get the singleton instance
-        
+    def instance_get(cls) -> ServerState:
+        """Get the singleton instance
+
         Args:
             None.
-        
+
         Returns:
             Result value.
         """

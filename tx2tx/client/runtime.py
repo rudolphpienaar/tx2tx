@@ -1,5 +1,4 @@
-"""
-Client runtime compatibility API.
+"""Client runtime compatibility API.
 
 This module preserves legacy import symbols while delegating implementation
 to focused client modules.
@@ -14,19 +13,21 @@ from typing import TYPE_CHECKING
 from tx2tx.client.client_cli import arguments_parse as _arguments_parse
 from tx2tx.client.client_cli import serverAddress_parse as _serverAddress_parse
 from tx2tx.client.client_dispatch import keyMessage_handle as _keyMessage_handle
-from tx2tx.client.client_dispatch import mouseEventForInjection_build as _mouseEventForInjection_build
+from tx2tx.client.client_dispatch import (
+    mouseEventForInjection_build as _mouseEventForInjection_build,
+)
 from tx2tx.client.client_dispatch import mouseMessage_handle as _mouseMessage_handle
 from tx2tx.client.client_dispatch import serverMessage_handle as _serverMessage_handle
 from tx2tx.client.client_logging import logging_setup as _logging_setup
 from tx2tx.client.client_runtime_coordinator import ClientRunCallbacks
 from tx2tx.client.client_runtime_coordinator import client_run as _client_run
+from tx2tx.client.client_runtime_coordinator import (
+    messageLoopWithComponents_run as _messageLoopWithComponents_run,
+)
 from tx2tx.client.network import ClientNetwork
 from tx2tx.common.types import MouseEvent
 from tx2tx.input.backend import DisplayBackend, InputInjector
 from tx2tx.protocol.message import Message
-from tx2tx.client.client_runtime_coordinator import (
-    messageLoopWithComponents_run as _messageLoopWithComponents_run,
-)
 
 if TYPE_CHECKING:
     from tx2tx.x11.software_cursor import SoftwareCursor
@@ -34,22 +35,21 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "arguments_parse",
-    "serverAddress_parse",
-    "logging_setup",
-    "serverMessage_handle",
-    "mouseMessage_handle",
-    "mouseEventForInjection_build",
-    "keyMessage_handle",
-    "client_run",
-    "messageLoop_run",
     "ClientRunCallbacks",
+    "arguments_parse",
+    "client_run",
+    "keyMessage_handle",
+    "logging_setup",
+    "messageLoop_run",
+    "mouseEventForInjection_build",
+    "mouseMessage_handle",
+    "serverAddress_parse",
+    "serverMessage_handle",
 ]
 
 
 def arguments_parse() -> argparse.Namespace:
-    """
-    Compatibility wrapper for client CLI argument parsing.
+    """Compatibility wrapper for client CLI argument parsing.
 
     Returns:
         Parsed client CLI namespace.
@@ -58,8 +58,7 @@ def arguments_parse() -> argparse.Namespace:
 
 
 def serverAddress_parse(server: str) -> tuple[str, int]:
-    """
-    Compatibility wrapper for server-address parsing.
+    """Compatibility wrapper for server-address parsing.
 
     Args:
         server:
@@ -72,8 +71,7 @@ def serverAddress_parse(server: str) -> tuple[str, int]:
 
 
 def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
-    """
-    Compatibility wrapper for client logging setup.
+    """Compatibility wrapper for client logging setup.
 
     Args:
         level:
@@ -92,8 +90,7 @@ def serverMessage_handle(
     display_manager: DisplayBackend | None = None,
     software_cursor: SoftwareCursor | None = None,
 ) -> None:
-    """
-    Compatibility wrapper for server message dispatch.
+    """Compatibility wrapper for server message dispatch.
 
     Args:
         message:
@@ -114,8 +111,7 @@ def mouseMessage_handle(
     display_manager: DisplayBackend | None,
     software_cursor: SoftwareCursor | None,
 ) -> None:
-    """
-    Compatibility wrapper for mouse message handling.
+    """Compatibility wrapper for mouse message handling.
 
     Args:
         message:
@@ -135,8 +131,7 @@ def mouseEventForInjection_build(
     display_manager: DisplayBackend,
     software_cursor: SoftwareCursor | None,
 ) -> MouseEvent | None:
-    """
-    Compatibility wrapper for mouse event normalization policy.
+    """Compatibility wrapper for mouse event normalization policy.
 
     Args:
         mouse_event:
@@ -153,8 +148,7 @@ def mouseEventForInjection_build(
 
 
 def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
-    """
-    Compatibility wrapper for key message handling.
+    """Compatibility wrapper for key message handling.
 
     Args:
         message:
@@ -166,8 +160,7 @@ def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
 
 
 def client_run(args: argparse.Namespace) -> None:
-    """
-    Compatibility wrapper for client runtime execution.
+    """Compatibility wrapper for client runtime execution.
 
     Args:
         args:
@@ -188,8 +181,7 @@ def messageLoop_run(
     software_cursor: SoftwareCursor | None,
     reconnect_enabled: bool,
 ) -> None:
-    """
-    Compatibility wrapper for legacy message-loop signature.
+    """Compatibility wrapper for legacy message-loop signature.
 
     Args:
         network:

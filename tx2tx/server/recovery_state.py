@@ -1,5 +1,4 @@
-"""
-Server recovery and CENTER revert policy.
+"""Server recovery and CENTER revert policy.
 
 This module owns the state and display recovery sequence used when server logic
 must force a return from REMOTE to CENTER context. The workflow keeps input
@@ -18,13 +17,13 @@ from tx2tx.input.pointer import PointerTracker
 from tx2tx.server.state import RuntimeStateProtocol
 
 __all__ = [
-    "state_revertToCenter",
-    "runtimeStateForCenterRevert_update",
     "centerRevertEntryPosition_get",
-    "displayUngrabForCenterRevert_attempt",
     "cursorShowForCenterRevert_apply",
     "cursorWarpForCenterRevert_attempt",
+    "displayUngrabForCenterRevert_attempt",
     "localInputUnlock_bestEffort",
+    "runtimeStateForCenterRevert_update",
+    "state_revertToCenter",
 ]
 
 _REVERT_ENTRY_OFFSET_PX: int = 30
@@ -56,8 +55,7 @@ def state_revertToCenter(
     runtime_state: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Revert runtime from REMOTE context back to CENTER safely.
+    """Revert runtime from REMOTE context back to CENTER safely.
 
     Args:
         display_manager:
@@ -90,15 +88,16 @@ def state_revertToCenter(
         cursorShowForCenterRevert_apply(display_manager)
         cursorWarpForCenterRevert_attempt(display_manager, entry_position, logger)
         pointer_tracker.reset()
-        logger.info("[STATE] → CENTER (revert) - Cursor at (%s, %s)", entry_position.x, entry_position.y)
+        logger.info(
+            "[STATE] → CENTER (revert) - Cursor at (%s, %s)", entry_position.x, entry_position.y
+        )
     except Exception as exc:
         logger.error("Emergency revert failed: %s", exc)
         localInputUnlock_bestEffort(display_manager)
 
 
 def runtimeStateForCenterRevert_update(runtime_state: RuntimeStateProtocol) -> ScreenContext:
-    """
-    Update runtime state fields for forced transition into CENTER.
+    """Update runtime state fields for forced transition into CENTER.
 
     Args:
         runtime_state:
@@ -122,8 +121,7 @@ def centerRevertEntryPosition_get(
     current_position: Position,
     screen_geometry: Screen,
 ) -> Position:
-    """
-    Calculate safe CENTER entry position based on previous REMOTE context.
+    """Calculate safe CENTER entry position based on previous REMOTE context.
 
     Args:
         previous_context:
@@ -149,8 +147,7 @@ def displayUngrabForCenterRevert_attempt(
     display_manager: DisplayBackend,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Attempt keyboard/pointer ungrab sequence before CENTER warp.
+    """Attempt keyboard/pointer ungrab sequence before CENTER warp.
 
     Args:
         display_manager:
@@ -168,8 +165,7 @@ def displayUngrabForCenterRevert_attempt(
 
 
 def cursorShowForCenterRevert_apply(display_manager: DisplayBackend) -> None:
-    """
-    Ensure cursor is visible before final CENTER entry warp.
+    """Ensure cursor is visible before final CENTER entry warp.
 
     Args:
         display_manager:
@@ -185,8 +181,7 @@ def cursorWarpForCenterRevert_attempt(
     entry_position: Position,
     logger: LoggerProtocol,
 ) -> None:
-    """
-    Attempt final cursor warp to post-revert CENTER entry position.
+    """Attempt final cursor warp to post-revert CENTER entry position.
 
     Args:
         display_manager:
@@ -209,8 +204,7 @@ def cursorWarpForCenterRevert_attempt(
 
 
 def localInputUnlock_bestEffort(display_manager: DisplayBackend) -> None:
-    """
-    Best-effort local input unlock fallback for failed revert sequence.
+    """Best-effort local input unlock fallback for failed revert sequence.
 
     Args:
         display_manager:
