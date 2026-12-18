@@ -1,21 +1,23 @@
-"""Application settings singleton - single source of truth for configuration
+"""Process-wide settings: tuning constants plus the loaded configuration.
 
-This module provides a singleton Settings class that consolidates:
-1. Protocol-level constants (must match between server/client)
-2. Application constants (timing, thresholds, etc.)
-3. Runtime configuration from config.yml
+Timing and threshold constants that are not user-configurable live here beside
+the configuration read from ``config.yml``, so every part of the application
+reads both from one place. The module exposes a single shared ``settings``
+object.
 
-Usage:
+Key components:
+    - Settings: the singleton class holding the constants and the config.
+    - settings: the shared instance; import this, not the class.
+
+Typical usage:
     from tx2tx.common.settings import settings
 
-    # Initialize once at startup with loaded config
-    config = ConfigLoader.config_load()
-    settings.config_set(config)
+    settings.config_set(ConfigLoader.config_load())
+    time.sleep(settings.config.server.pollIntervalMs / settings.POLL_INTERVAL_DIVISOR)
 
-    # Use anywhere in the application
-    coord = position.x * settings.COORD_SCALE_FACTOR
-    if elapsed >= settings.HYSTERESIS_DELAY_SEC:
-        ...
+Dependencies:
+    tx2tx.common.config for the ``Config`` model. ``settings.config_set`` must
+    be called once at startup before ``settings.config`` is read.
 """
 
 from __future__ import annotations
@@ -24,171 +26,104 @@ from tx2tx.common.config import Config
 
 
 class Settings:
-    """Singleton settings manager combining config.yml and protocol constants
+    """Singleton holding application constants and the loaded configuration.
 
-    This class provides:
-    - Protocol constants that must be consistent across server/client
-    - Application tuning constants (delays, thresholds, etc.)
-    - Access to runtime configuration loaded from config.yml
+    Every construction returns the same object, so state set through one
+    reference is seen through all of them.
 
-    The singleton pattern ensures all parts of the application use the same
-    configuration values and protocol constants.
+    Attributes:
+        HYSTERESIS_DELAY_SEC: Seconds to wait after control returns to the
+            server before boundaries are detected again, so the cursor does not
+            immediately cross back.
+        POLL_INTERVAL_DIVISOR: Milliseconds per second, for converting the
+            configured poll interval to the seconds ``time.sleep`` takes.
+        EDGE_ENTRY_OFFSET: Pixels from the edge at which the cursor is placed
+            when control returns to the server, so it does not sit on the
+            boundary it just crossed.
+        RECONNECT_CHECK_INTERVAL: Seconds the client event loop sleeps between
+            checks for messages and connection status.
+        POSITION_HISTORY_SIZE: Number of recent pointer samples kept for the
+            velocity calculation.
+        MIN_SAMPLES_FOR_VELOCITY: Fewest samples from which a velocity can be
+            computed: an oldest and a newest.
+        DEFAULT_VELOCITY_THRESHOLD: Velocity threshold, in pixels per second,
+            used by ``PointerTracker`` when none is given. In practice the
+            value comes from ``server.velocity_threshold`` in the config.
+        EDGE_CONFIRMATION_SAMPLES: Consecutive samples at an edge required
+            before a transition, which suppresses a crossing caused by one
+            noisy or jumped coordinate.
+        EDGE_DWELL_SECONDS: Seconds of continuous edge contact required before
+            a transition away from the server. Gating on sustained contact
+            rather than velocity avoids premature transitions in
+            helper-integrated Wayland sessions, where coordinates can jump.
+        REMOTE_WARP_ENFORCEMENT_ENABLED: Whether the cursor is re-warped after
+            entering a remote screen. It works around compositor drift but can
+            visibly yank the cursor, so it is off except for diagnostics.
+
+    Example:
+        >>> Settings() is settings
+        True
+        >>> settings.EDGE_CONFIRMATION_SAMPLES
+        2
     """
 
     _instance: Settings | None = None
 
-    def __new__(cls) -> Settings:
-        """Ensure only one Settings instance exists
+    HYSTERESIS_DELAY_SEC: float = 0.2
+    POLL_INTERVAL_DIVISOR: float = 1000.0
+    EDGE_ENTRY_OFFSET: int = 2
+    RECONNECT_CHECK_INTERVAL: float = 0.01
+    POSITION_HISTORY_SIZE: int = 5
+    MIN_SAMPLES_FOR_VELOCITY: int = 2
+    DEFAULT_VELOCITY_THRESHOLD: float = 100.0
+    EDGE_CONFIRMATION_SAMPLES: int = 2
+    EDGE_DWELL_SECONDS: float = 0.08
+    REMOTE_WARP_ENFORCEMENT_ENABLED: bool = False
 
-        Args:
-            None.
+    def __new__(cls) -> Settings:
+        """Return the one shared instance, creating it on first use.
 
         Returns:
-            Result value.
+            The singleton instance.
         """
-        """Ensure only one Settings instance exists"""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
 
     def __init__(self) -> None:
-        """Initialize settings singleton (only runs once)
+        """Start with no configuration, the first time only.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Python calls ``__init__`` on every ``Settings()``; later calls leave
+        the already-loaded configuration in place.
         """
-        """Initialize settings singleton (only runs once)"""
         if hasattr(self, "_initialized"):
             return
         self._initialized = True
         self._config: Config | None = None
 
     def config_set(self, config: Config) -> None:
-        """Initialize with loaded configuration
+        """Install the loaded configuration, replacing any earlier one.
 
         Args:
-            config: config value.
+            config: Configuration to serve from the ``config`` property.
 
-        Returns:
-            Result value.
+        Example:
+            >>> settings.config_set(ConfigLoader.config_load())  # doctest: +SKIP
+            >>> settings.config.server.port  # doctest: +SKIP
+            24800
         """
         self._config = config
 
-    # =========================================================================
-    # Protocol Constants (v2.0)
-    # =========================================================================
-
-    # NOTE: COORD_SCALE_FACTOR removed in v2.1
-    # Protocol now uses NormalizedPoint (float x, y) directly instead of
-    # encoding as scaled integers. See tx2tx.common.types.NormalizedPoint.
-
-    # =========================================================================
-    # Server Constants
-    # =========================================================================
-
-    HYSTERESIS_DELAY_SEC: float = 0.2
-    """Delay after CENTER switch to prevent immediate re-detection (seconds)
-
-    When returning from REMOTE context to CENTER, wait this long before
-    detecting boundaries again. Prevents ping-pong effect where cursor
-    immediately re-crosses boundary.
-    """
-
-    POLL_INTERVAL_DIVISOR: float = 1000.0
-    """Convert poll_interval_ms from config to seconds for time.sleep()"""
-
-    EDGE_ENTRY_OFFSET: int = 2
-    """Pixels from edge to position cursor when entering CENTER mode
-
-    When returning from REMOTE context, position cursor this many pixels
-    away from the edge to prevent immediate boundary re-crossing.
-    """
-
-    # =========================================================================
-    # Client Constants
-    # =========================================================================
-
-    RECONNECT_CHECK_INTERVAL: float = 0.01
-    """Interval for checking reconnection status (seconds)
-
-    Client event loop sleep interval when checking for messages and
-    monitoring connection status.
-    """
-
-    # =========================================================================
-    # Pointer Tracking Constants
-    # =========================================================================
-
-    POSITION_HISTORY_SIZE: int = 5
-    """Number of recent positions to track for velocity calculation
-
-    PointerTracker maintains a rolling window of recent cursor positions
-    with timestamps to calculate movement velocity.
-    """
-
-    MIN_SAMPLES_FOR_VELOCITY: int = 2
-    """Minimum position samples needed to calculate velocity
-
-    Need at least 2 samples (oldest and newest) to compute velocity.
-    """
-
-    DEFAULT_VELOCITY_THRESHOLD: float = 100.0
-    """Default velocity threshold in pixels per second
-
-    Used as fallback default for PointerTracker if not specified via config.
-    In practice, this value comes from config.yml server.velocity_threshold.
-    """
-
-    EDGE_CONFIRMATION_SAMPLES: int = 2
-    """Consecutive edge samples required before boundary transition.
-
-    This helps suppress premature crossings from a single noisy or jumped
-    pointer coordinate sample at high pointer velocity.
-    """
-
-    EDGE_DWELL_SECONDS: float = 0.08
-    """Minimum continuous edge-contact duration before CENTER transition.
-
-    CENTER->REMOTE transition is intent-gated by sustained edge contact rather
-    than instantaneous pointer velocity. This reduces premature transitions in
-    helper-integrated Wayland sessions where pointer coordinates can jump.
-    """
-
-    REMOTE_WARP_ENFORCEMENT_ENABLED: bool = False
-    """Enable post-entry REMOTE warp enforcement.
-
-    This enforcement was introduced as a workaround for compositor drift after
-    transition. It can cause visible cursor yanks, so it is disabled by default
-    and can be re-enabled for targeted diagnostics.
-    """
-
-    # =========================================================================
-    # Runtime Configuration Access
-    # These properties delegate to the loaded config.yml
-    # =========================================================================
-
     @property
     def config(self) -> Config:
-        """Get loaded configuration object
+        """The configuration installed by ``config_set``.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Raises:
+            RuntimeError: If ``config_set`` has not been called yet.
         """
         if self._config is None:
             raise RuntimeError("Settings not initialized. Call settings.config_set(config) first.")
         return self._config
 
 
-# Global singleton instance
 settings = Settings()
-"""Global settings singleton instance
-
-Import this anywhere in the application:
-    from tx2tx.common.settings import settings
-"""

@@ -1,4 +1,24 @@
-"""Backend protocols for display, capture, and injection."""
+"""What tx2tx requires of a display backend, stated as protocols.
+
+The server and client runtimes never name X11 or Wayland. They are written
+against the three protocols here, and each backend package supplies classes
+that satisfy them structurally.
+
+Key components:
+    - InputEvent: a mouse or key event.
+    - DisplayBackend: connection, geometry, pointer, grabs and cursor control.
+    - InputCapturer: reads pending input events; used by the server.
+    - InputInjector: replays input events; used by the client.
+
+Typical usage:
+    def pointer_center(backend: DisplayBackend) -> None:
+        screen = backend.screenGeometry_get()
+        backend.cursorPosition_set(Position(x=screen.width // 2, y=screen.height // 2))
+
+Dependencies:
+    tx2tx.common.types. Positions are in pixels on the backend's own screen,
+    origin at the top-left corner.
+"""
 
 from __future__ import annotations
 
@@ -10,199 +30,181 @@ InputEvent = MouseEvent | KeyEvent
 
 
 class DisplayBackend(Protocol):
-    """Abstract display backend interface."""
+    """A connection to a display: its geometry, pointer, grabs and cursor.
+
+    Example:
+        >>> backend, capturer = serverBackend_create(...)  # doctest: +SKIP
+        >>> backend.connection_establish()  # doctest: +SKIP
+        >>> backend.screenGeometry_get()  # doctest: +SKIP
+        Screen(width=1920, height=1080)
+    """
 
     def connection_establish(self) -> None:
-        """Establish connection to display backend.
+        """Connect to the display; every other method requires this first.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.connection_establish()  # doctest: +SKIP
         """
-        """Establish connection to display backend."""
 
     def connection_close(self) -> None:
-        """Close connection to display backend.
+        """Disconnect from the display and release what the backend holds.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.connection_close()  # doctest: +SKIP
         """
-        """Close connection to display backend."""
 
     def connection_sync(self) -> None:
-        """Flush and sync backend connection.
+        """Flush pending requests and wait until the display has processed them.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.connection_sync()  # doctest: +SKIP
         """
-        """Flush and sync backend connection."""
 
     def screenGeometry_get(self) -> Screen:
-        """Get display geometry.
-
-        Args:
-            None.
+        """Read the size of the screen.
 
         Returns:
-            Screen geometry.
+            Width and height of the screen in pixels.
+
+        Example:
+            >>> backend.screenGeometry_get()  # doctest: +SKIP
+            Screen(width=1920, height=1080)
         """
-        """Get display geometry."""
 
     def pointerPosition_get(self) -> Position:
-        """Get current pointer position.
-
-        Args:
-            None.
+        """Read where the pointer is now.
 
         Returns:
-            Pointer position.
+            Pointer position in pixels.
+
+        Example:
+            >>> backend.pointerPosition_get()  # doctest: +SKIP
+            Position(x=960, y=540)
         """
-        """Get current pointer position."""
 
     def cursorPosition_set(self, position: Position) -> None:
-        """Set cursor position.
+        """Move the pointer.
 
         Args:
-            position: position value.
+            position: Destination in pixels.
 
-        Returns:
-            Result value.
+        Example:
+            >>> backend.cursorPosition_set(Position(x=960, y=540))  # doctest: +SKIP
         """
-        """Set cursor position."""
 
     def pointer_grab(self) -> None:
-        """Grab pointer input.
+        """Take pointer input away from the local desktop.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.pointer_grab()  # doctest: +SKIP
         """
-        """Grab pointer input."""
 
     def pointer_ungrab(self) -> None:
-        """Release pointer grab.
+        """Give pointer input back to the local desktop.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.pointer_ungrab()  # doctest: +SKIP
         """
-        """Release pointer grab."""
 
     def keyboard_grab(self) -> None:
-        """Grab keyboard input.
+        """Take keyboard input away from the local desktop.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.keyboard_grab()  # doctest: +SKIP
         """
-        """Grab keyboard input."""
 
     def keyboard_ungrab(self) -> None:
-        """Release keyboard grab.
+        """Give keyboard input back to the local desktop.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.keyboard_ungrab()  # doctest: +SKIP
         """
-        """Release keyboard grab."""
 
     def cursor_hide(self) -> None:
-        """Hide cursor.
+        """Hide the cursor while another screen has control.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.cursor_hide()  # doctest: +SKIP
         """
-        """Hide cursor."""
 
     def cursor_show(self) -> None:
-        """Show cursor.
+        """Show the cursor again.
 
-        Args:
-            None.
-
-        Returns:
-            Result value.
+        Example:
+            >>> backend.cursor_show()  # doctest: +SKIP
         """
-        """Show cursor."""
 
     def sessionNative_check(self) -> bool:
-        """Return True if backend is running on native session.
-
-        Args:
-            None.
+        """Report whether the backend runs on a native session of its kind.
 
         Returns:
-            True if session is native.
+            True on a native session; False when the display is nested or
+            emulated, as under Crostini.
+
+        Example:
+            >>> backend.sessionNative_check()  # doctest: +SKIP
+            True
         """
-        """Return True if backend is running on native session."""
 
 
 class InputCapturer(Protocol):
-    """Abstract input event capture interface."""
+    """A source of the input events that occur on the server's display.
+
+    Example:
+        >>> backend, capturer = serverBackend_create(...)  # doctest: +SKIP
+        >>> events, modifierState = capturer.inputEvents_read()  # doctest: +SKIP
+    """
 
     def inputEvents_read(self) -> tuple[list[InputEvent], int]:
-        """Read pending input events and return events + modifier state.
-
-        Args:
-            None.
+        """Read the input events that arrived since the last call.
 
         Returns:
-            Tuple of input events and modifier state.
+            The pending events in arrival order, empty if there are none, and
+            the current modifier mask.
+
+        Example:
+            >>> events, modifierState = capturer.inputEvents_read()  # doctest: +SKIP
         """
-        """Read pending input events and return events + modifier state."""
 
 
 class InputInjector(Protocol):
-    """Abstract input event injection interface."""
+    """A sink that replays input events on the client's display.
+
+    Example:
+        >>> backend, injector = clientBackend_create(...)  # doctest: +SKIP
+        >>> injector.keyEvent_inject(KeyEvent(EventType.KEY_PRESS, keycode=38))  # doctest: +SKIP
+    """
 
     def injectionReady_check(self) -> bool:
-        """Return True if injection is supported/available.
-
-        Args:
-            None.
+        """Report whether events can be injected on this display.
 
         Returns:
-            True if input injection is supported.
+            True if injection is supported and available.
+
+        Example:
+            >>> injector.injectionReady_check()  # doctest: +SKIP
+            True
         """
-        """Return True if injection is supported/available."""
 
     def mouseEvent_inject(self, event: MouseEvent) -> None:
-        """Inject mouse event.
+        """Replay a pointer motion or button event.
 
         Args:
-            event: event value.
+            event: Event to replay, located in this display's pixels.
 
-        Returns:
-            Result value.
+        Example:
+            >>> injector.mouseEvent_inject(  # doctest: +SKIP
+            ...     MouseEvent(EventType.MOUSE_MOVE, position=Position(x=10, y=20))
+            ... )
         """
-        """Inject mouse event."""
 
     def keyEvent_inject(self, event: KeyEvent) -> None:
-        """Inject keyboard event.
+        """Replay a key press or release.
 
         Args:
-            event: event value.
+            event: Event to replay.
 
-        Returns:
-            Result value.
+        Example:
+            >>> press = KeyEvent(EventType.KEY_PRESS, keycode=38)  # doctest: +SKIP
+            >>> injector.keyEvent_inject(press)  # doctest: +SKIP
         """
-        """Inject keyboard event."""
