@@ -1,4 +1,26 @@
-"""GNOME-specific pointer position provider for Wayland sessions."""
+"""Read the pointer position from GNOME Shell over D-Bus.
+
+The Wayland helper only estimates where the pointer is, by integrating
+relative motion. GNOME Shell knows the real position, and on sessions where
+``org.gnome.Shell.Eval`` is permitted it can be asked with a ``gdbus`` call.
+This provider does that, one subprocess per query.
+
+Key components:
+    - GnomePointerProvider: queries GNOME Shell for the pointer position.
+
+Typical usage:
+    provider = GnomePointerProvider()
+    try:
+        x, y = provider.pointerPosition_get()
+    except Exception as error:
+        provider.fallback_log(error)
+
+Dependencies:
+    The ``gdbus`` command on ``PATH`` and a GNOME Shell that allows
+    ``org.gnome.Shell.Eval`` (unsafe mode on GNOME 41 and later). When tx2tx
+    runs as root under ``sudo``, the call is made as ``$SUDO_USER`` so that it
+    reaches that user's session bus. Coordinates are compositor pixels.
+"""
 
 from __future__ import annotations
 
@@ -10,28 +32,49 @@ import subprocess
 
 logger = logging.getLogger(__name__)
 
+_GDBUS_TIMEOUT_SECONDS: float = 1.0
+_ROOT_UID: int = 0
+_COORDINATE_COUNT: int = 2
+_BRACKETED_LIST_PATTERN: str = r"\[[^\]]+\]"
+_INTEGER_PATTERN: str = r"-?\d+"
+
 
 class GnomePointerProvider:
-    """Read pointer coordinates from GNOME Shell over D-Bus."""
+    """Pointer position source backed by GNOME Shell's ``Eval`` D-Bus method.
 
-    _METHOD = "org.gnome.Shell.Eval"
-    _OBJECT_PATH = "/org/gnome/Shell"
-    _DEST = "org.gnome.Shell"
-    _JS = "JSON.stringify(global.get_pointer())"
+    Example:
+        >>> provider = GnomePointerProvider()
+        >>> provider.pointerPosition_get()  # doctest: +SKIP
+        (960, 540)
+    """
+
+    _METHOD: str = "org.gnome.Shell.Eval"
+    _OBJECT_PATH: str = "/org/gnome/Shell"
+    _DEST: str = "org.gnome.Shell"
+    _JS: str = "JSON.stringify(global.get_pointer())"
 
     def __init__(self) -> None:
-        self._warned = False
+        """Create a provider that has not yet warned about falling back."""
+        self._warned: bool = False
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """Return current pointer coordinates from GNOME Shell.
+        """Ask GNOME Shell where the pointer is.
 
         Returns:
-            (x, y) pointer coordinates.
+            ``(x, y)`` in compositor pixels.
 
         Raises:
-            RuntimeError if the command fails or output cannot be parsed.
+            RuntimeError: If ``gdbus`` exits with an error, prints nothing, or
+                prints something no coordinates can be read from.
+            subprocess.TimeoutExpired: If ``gdbus`` does not answer within a
+                second.
+            OSError: If ``gdbus`` (or ``sudo``) cannot be executed.
+
+        Example:
+            >>> GnomePointerProvider().pointerPosition_get()  # doctest: +SKIP
+            (960, 540)
         """
-        command = [
+        command: list[str] = [
             "gdbus",
             "call",
             "--session",
@@ -44,54 +87,80 @@ class GnomePointerProvider:
             self._JS,
         ]
 
-        # When tx2tx is started as sudo, query GNOME as the original user.
-        sudoUser = os.environ.get("SUDO_USER")
-        if os.geteuid() == 0 and sudoUser:
-            command = ["sudo", "-u", sudoUser] + command
+        # Root has no session bus of its own: when tx2tx is started with sudo,
+        # the shell to ask is the one of the user who ran sudo.
+        sudoUser: str | None = os.environ.get("SUDO_USER")
+        if os.geteuid() == _ROOT_UID and sudoUser:
+            command = ["sudo", "-u", sudoUser, *command]
 
-        completed = subprocess.run(
+        completed: subprocess.CompletedProcess[str] = subprocess.run(
             command,
             check=False,
             capture_output=True,
             text=True,
-            timeout=1.0,
+            timeout=_GDBUS_TIMEOUT_SECONDS,
         )
         if completed.returncode != 0:
             raise RuntimeError(completed.stderr.strip() or "gdbus call failed")
 
-        output = completed.stdout.strip()
+        output: str = completed.stdout.strip()
         if not output:
             raise RuntimeError("gdbus returned empty output")
 
         try:
-            return self._parse_coordinates(output)
+            return self._coordinates_parse(output)
         except Exception as exc:
             raise RuntimeError(f"unexpected gdbus output: {output}") from exc
 
     @staticmethod
-    def _parse_coordinates(output: str) -> tuple[int, int]:
-        """Parse gdbus Eval output and extract pointer x/y.
+    def _coordinates_parse(output: str) -> tuple[int, int]:
+        """Extract the pointer x and y from the output of the ``Eval`` call.
 
-        GNOME Shell typically returns one of:
-        - "(true, '[x,y,mods]')"
-        - "(true, \"[x,y,mods]\")"
+        GNOME Shell answers with a tuple whose second member is the JSON text
+        of ``[x, y, modifiers]``, quoted either way:
+        ``(true, '[x,y,mods]')`` or ``(true, "[x,y,mods]")``. The bracketed
+        list is decoded as JSON; failing that, the first two integers anywhere
+        in the output are taken.
+
+        Args:
+            output: Standard output of the ``gdbus call``, stripped.
+
+        Returns:
+            ``(x, y)`` in compositor pixels.
+
+        Raises:
+            ValueError: If the output holds no bracketed list of at least two
+                values and fewer than two integers, or holds a bracketed list
+                that is not valid JSON.
+
+        Example:
+            >>> GnomePointerProvider._coordinates_parse("(true, '[101,202,16]')")
+            (101, 202)
+            >>> GnomePointerProvider._coordinates_parse("x=-5 y=7")
+            (-5, 7)
         """
-        # First try to decode bracketed JSON payload.
-        bracketMatch = re.search(r"\[[^\]]+\]", output)
+        bracketMatch: re.Match[str] | None = re.search(_BRACKETED_LIST_PATTERN, output)
         if bracketMatch:
             values = json.loads(bracketMatch.group(0))
-            if isinstance(values, list) and len(values) >= 2:
+            if isinstance(values, list) and len(values) >= _COORDINATE_COUNT:
                 return int(values[0]), int(values[1])
 
-        # Fallback: parse first two integers found.
-        numbers = re.findall(r"-?\d+", output)
-        if len(numbers) >= 2:
+        numbers: list[str] = re.findall(_INTEGER_PATTERN, output)
+        if len(numbers) >= _COORDINATE_COUNT:
             return int(numbers[0]), int(numbers[1])
 
         raise ValueError("no coordinates found")
 
     def fallback_log(self, error: Exception) -> None:
-        """Log a one-time warning when falling back to helper coordinates."""
+        """Warn, the first time only, that the helper's estimate is used instead.
+
+        Args:
+            error: The failure that caused the fallback.
+
+        Example:
+            >>> provider = GnomePointerProvider()
+            >>> provider.fallback_log(RuntimeError("gdbus call failed"))
+        """
         if not self._warned:
             logger.warning("GNOME pointer provider unavailable, falling back to helper: %s", error)
             self._warned = True

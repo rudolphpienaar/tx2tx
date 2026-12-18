@@ -1,12 +1,32 @@
-"""GNOME truth-bridge pointer provider.
+"""Read the pointer position streamed by the tx2tx GNOME Shell extension.
 
-This provider reads compositor-authoritative pointer telemetry from a local
-Unix stream socket produced by a GNOME Shell extension bridge. The bridge emits
-JSON lines with at least `x` and `y` fields.
+The Wayland helper only estimates where the pointer is. The tx2tx
+"truth bridge" GNOME Shell extension knows the compositor's real position and
+streams it over a local Unix socket, one JSON object per line. This provider
+keeps one connection to that socket open and returns the newest sample, as
+long as it is fresh.
+
+Key components:
+    - GnomeTruthBridgePointerProvider: connects to the bridge socket and
+      returns the newest fresh pointer sample.
+
+Typical usage:
+    provider = GnomeTruthBridgePointerProvider(socketPath="/run/user/1000/tx2tx.sock")
+    try:
+        x, y, ageSeconds = provider.pointerPositionWithAge_get()
+    except RuntimeError as error:
+        provider.fallback_log(error)
+
+Dependencies:
+    Standard library only. Each frame is a JSON object with ``x`` and ``y``
+    (pixels) and, optionally, ``ts`` (seconds since the Unix epoch, as
+    ``time.time()`` reports it on this machine); a frame without ``ts`` is
+    stamped with its arrival time.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -17,10 +37,24 @@ from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
+STALE_AFTER_SECONDS: float = 0.25
+CONNECT_TIMEOUT_SECONDS: float = 0.1
+_RECEIVE_CHUNK_BYTES: int = 8192
+# A zero timeout makes select() a poll, so draining the socket never blocks.
+_POLL_TIMEOUT_SECONDS: float = 0.0
+_FRAME_SEPARATOR: str = "\n"
+
 
 @dataclass(frozen=True)
 class _PointerSample:
-    """Immutable pointer sample emitted by GNOME truth bridge."""
+    """One pointer position reported by the bridge.
+
+    Attributes:
+        x: Pointer x in compositor pixels.
+        y: Pointer y in compositor pixels.
+        timestampSeconds: When the bridge took the sample, in seconds since
+            the Unix epoch; the arrival time if the frame carried none.
+    """
 
     x: int
     y: int
@@ -28,28 +62,32 @@ class _PointerSample:
 
 
 class GnomeTruthBridgePointerProvider:
-    """Read pointer coordinates from GNOME truth-bridge Unix socket.
+    """Pointer position source backed by the GNOME truth-bridge socket.
 
-    The provider keeps one open connection, consumes all currently-available
-    frames, and returns the newest fresh sample. Frames older than the staleness
-    threshold are treated as invalid.
+    The provider keeps one open connection, consumes every frame currently
+    available without blocking, and returns the newest sample. A sample older
+    than the staleness threshold is refused, so a stalled bridge is noticed
+    instead of freezing the pointer.
+
+    Example:
+        >>> provider = GnomeTruthBridgePointerProvider("/run/user/1000/tx2tx.sock")
+        >>> provider.pointerPosition_get()  # doctest: +SKIP
+        (960, 540)
     """
 
     def __init__(
         self,
         socketPath: str,
-        staleAfterSeconds: float = 0.25,
-        connectTimeoutSeconds: float = 0.1,
+        staleAfterSeconds: float = STALE_AFTER_SECONDS,
+        connectTimeoutSeconds: float = CONNECT_TIMEOUT_SECONDS,
     ) -> None:
-        """Initialize bridge provider.
+        """Remember the socket; the connection is made on first use.
 
         Args:
-            socketPath:
-                Unix socket path published by GNOME extension bridge.
-            staleAfterSeconds:
-                Maximum accepted sample age.
-            connectTimeoutSeconds:
-                Socket connect timeout.
+            socketPath: Path of the Unix socket the extension listens on.
+            staleAfterSeconds: Oldest sample, in seconds, that is still
+                returned.
+            connectTimeoutSeconds: Longest the connect may take, in seconds.
         """
         self._socketPath: str = socketPath
         self._staleAfterSeconds: float = staleAfterSeconds
@@ -60,27 +98,42 @@ class GnomeTruthBridgePointerProvider:
         self._warned: bool = False
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """Return current pointer coordinates from bridge stream.
+        """Return the newest fresh pointer position from the bridge.
 
         Returns:
-            `(x, y)` pointer coordinates.
+            ``(x, y)`` in compositor pixels.
 
         Raises:
-            RuntimeError:
-                When bridge connection or sample freshness requirements fail.
+            RuntimeError: If the bridge cannot be reached, has sent nothing
+                yet, sent a malformed frame, or its newest sample is stale.
+
+        Example:
+            >>> provider = GnomeTruthBridgePointerProvider("/run/user/1000/tx2tx.sock")
+            >>> provider.pointerPosition_get()  # doctest: +SKIP
+            (960, 540)
         """
         xValue, yValue, _ = self.pointerPositionWithAge_get()
         return xValue, yValue
 
     def pointerPositionWithAge_get(self) -> tuple[int, int, float]:
-        """Return current pointer coordinates and sample age from bridge stream.
+        """Return the newest fresh pointer position and how old it is.
+
+        Connects if necessary, then reads everything the bridge has sent
+        since the last call.
 
         Returns:
-            `(x, y, sampleAgeSeconds)`.
+            ``(x, y, sampleAgeSeconds)``: the position in compositor pixels
+            and the time since the bridge took the sample.
 
         Raises:
-            RuntimeError:
-                When bridge connection or sample freshness requirements fail.
+            RuntimeError: If the bridge cannot be reached, has sent nothing
+                yet, sent a malformed frame, or its newest sample is older
+                than the staleness threshold.
+
+        Example:
+            >>> provider = GnomeTruthBridgePointerProvider("/run/user/1000/tx2tx.sock")
+            >>> provider.pointerPositionWithAge_get()  # doctest: +SKIP
+            (960, 540, 0.004)
         """
         self._connectionEnsure_establish()
         self._framesAvailable_consume()
@@ -95,32 +148,44 @@ class GnomeTruthBridgePointerProvider:
         return self._latestSample.x, self._latestSample.y, sampleAge
 
     def fallback_log(self, error: Exception) -> None:
-        """Emit one-time warning when backend must fall back to helper telemetry.
+        """Warn, once per connection, that the helper's estimate is used instead.
+
+        The warning is re-armed each time the bridge reconnects.
 
         Args:
-            error:
-                Bridge read failure.
+            error: The failure that caused the fallback.
+
+        Example:
+            >>> provider = GnomeTruthBridgePointerProvider("/run/user/1000/tx2tx.sock")
+            >>> provider.fallback_log(RuntimeError("socket not found"))
         """
         if not self._warned:
             logger.warning("GNOME truth bridge unavailable, falling back to helper: %s", error)
             self._warned = True
 
     def connection_close(self) -> None:
-        """Close bridge socket and reset parser state."""
+        """Close the bridge socket and drop any partly received frame.
+
+        The newest sample is kept; the next read reconnects.
+
+        Example:
+            >>> provider = GnomeTruthBridgePointerProvider("/run/user/1000/tx2tx.sock")
+            >>> provider.connection_close()
+        """
         if self._socket is not None:
-            try:
+            with contextlib.suppress(OSError):
                 self._socket.close()
-            except OSError:
-                pass
         self._socket = None
         self._buffer = ""
 
     def _connectionEnsure_establish(self) -> None:
-        """Ensure socket connection is established.
+        """Connect to the bridge socket unless already connected.
+
+        The connected socket is left non-blocking.
 
         Raises:
-            RuntimeError:
-                When socket path is invalid or connection fails.
+            RuntimeError: If the socket path is empty, does not exist, or the
+                connection fails or times out.
         """
         if self._socket is not None:
             return
@@ -143,19 +208,20 @@ class GnomeTruthBridgePointerProvider:
         self._warned = False
 
     def _framesAvailable_consume(self) -> None:
-        """Consume all currently available bridge frames without blocking.
+        """Read every frame the bridge has sent so far, without blocking.
 
         Raises:
-            RuntimeError:
-                When stream closes or frame parse fails.
+            RuntimeError: If the bridge closed the stream or a read failed,
+                in which case the socket is closed too, or if a complete
+                frame is malformed.
         """
         assert self._socket is not None
         while True:
-            readable, _, _ = select.select([self._socket], [], [], 0.0)
+            readable, _, _ = select.select([self._socket], [], [], _POLL_TIMEOUT_SECONDS)
             if not readable:
                 return
             try:
-                chunk: bytes = self._socket.recv(8192)
+                chunk: bytes = self._socket.recv(_RECEIVE_CHUNK_BYTES)
             except BlockingIOError:
                 return
             except OSError as exc:
@@ -168,14 +234,15 @@ class GnomeTruthBridgePointerProvider:
             self._bufferLines_parse()
 
     def _bufferLines_parse(self) -> None:
-        """Parse complete newline-delimited JSON frames in internal buffer.
+        """Turn the complete lines in the buffer into the newest sample.
+
+        A trailing partial line stays in the buffer; blank lines are skipped.
 
         Raises:
-            RuntimeError:
-                When a complete frame is malformed.
+            RuntimeError: If a complete frame is malformed.
         """
-        while "\n" in self._buffer:
-            frameRaw, self._buffer = self._buffer.split("\n", 1)
+        while _FRAME_SEPARATOR in self._buffer:
+            frameRaw, self._buffer = self._buffer.split(_FRAME_SEPARATOR, 1)
             frameTrimmed: str = frameRaw.strip()
             if not frameTrimmed:
                 continue
@@ -183,18 +250,27 @@ class GnomeTruthBridgePointerProvider:
 
     @staticmethod
     def _frameSample_parse(frameJson: str) -> _PointerSample:
-        """Parse one JSON frame into immutable pointer sample.
+        """Parse one line from the bridge into a pointer sample.
 
         Args:
-            frameJson:
-                One JSON frame from bridge stream.
+            frameJson: One line of the stream, without its newline.
 
         Returns:
-            Parsed pointer sample.
+            The sample. A frame without ``ts`` is stamped with the current
+            time.
 
         Raises:
-            RuntimeError:
-                When required fields are missing or invalid.
+            RuntimeError: If the line is not valid JSON, is not an object, or
+                lacks ``x`` or ``y``.
+            ValueError: If ``x``, ``y`` or ``ts`` is not a number.
+
+        Example:
+            >>> GnomeTruthBridgePointerProvider._frameSample_parse('{"x": 3, "y": 4, "ts": 12.5}')
+            _PointerSample(x=3, y=4, timestampSeconds=12.5)
+            >>> GnomeTruthBridgePointerProvider._frameSample_parse('{"x": 3}')
+            Traceback (most recent call last):
+                ...
+            RuntimeError: GNOME truth bridge frame missing coordinates: {"x": 3}
         """
         try:
             payload = json.loads(frameJson)

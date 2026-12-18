@@ -1,40 +1,120 @@
-"""Wayland helper client for privileged input operations."""
+"""Client for the privileged Wayland helper process.
+
+A Wayland compositor does not let an ordinary client read or inject global
+input, so tx2tx delegates that to a separate helper that runs with access to
+``/dev/input`` and ``/dev/uinput``. This module starts that helper as a child
+process and talks to it over its stdin and stdout, one JSON object per line,
+one response per request.
+
+Key components:
+    - WaylandHelperClient: starts the helper and issues its commands.
+
+Typical usage:
+    helper = WaylandHelperClient("sudo tx2tx-wayland-helper --screen-width 1920")
+    helper.connection_establish()
+    summary = helper.keyboard_grab()
+    batch = helper.inputEvents_read()
+    helper.connection_close()
+
+Dependencies:
+    Standard library, ``tx2tx.common.types`` and ``tx2tx.wayland.protocol``,
+    which defines the JSON exchanged. The helper command is split with
+    ``shlex`` and run without a shell.
+"""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shlex
 import subprocess
-from typing import Any, TextIO
+from collections.abc import Mapping
+from typing import IO, cast
+
+from tx2tx.common.types import KeyEvent, MouseEvent
+from tx2tx.wayland.protocol import (
+    COMMAND_CURSOR_HIDE,
+    COMMAND_CURSOR_POSITION_SET,
+    COMMAND_CURSOR_SHOW,
+    COMMAND_HELLO,
+    COMMAND_INJECT_KEY,
+    COMMAND_INJECT_MOUSE,
+    COMMAND_INPUT_EVENTS_READ,
+    COMMAND_KEYBOARD_GRAB,
+    COMMAND_KEYBOARD_UNGRAB,
+    COMMAND_POINTER_GRAB,
+    COMMAND_POINTER_POSITION_GET,
+    COMMAND_POINTER_UNGRAB,
+    COMMAND_SCREEN_GEOMETRY_GET,
+    COMMAND_SESSION_IS_NATIVE,
+    COMMAND_SHUTDOWN,
+    COMMAND_SYNC,
+    CursorSupportWire,
+    GeometryWire,
+    GrabSummary,
+    GrabWire,
+    InputEventBatch,
+    InputEventsWire,
+    KeyboardGrabSummary,
+    KeyboardGrabWire,
+    PositionWire,
+    ResponseWire,
+    SessionWire,
+    UngrabSummary,
+    UngrabWire,
+    grabSummary_parse,
+    inputEventBatch_parse,
+    keyboardGrabSummary_parse,
+    keyEvent_serialize,
+    mouseEvent_serialize,
+    ungrabSummary_parse,
+)
+
+_PROCESS_EXIT_TIMEOUT_SECONDS: float = 1.0
+_HELPER_ERROR_DEFAULT: str = "Helper error"
 
 
 class WaylandHelperClient:
-    """JSON line protocol client for a privileged Wayland helper."""
+    """JSON-lines client for the privileged Wayland helper.
+
+    The helper is started by ``connection_establish`` and owned by this
+    object. Every command blocks until the helper answers with one line.
+
+    Example:
+        >>> helper = WaylandHelperClient("tx2tx-wayland-helper")
+        >>> helper.connection_establish()  # doctest: +SKIP
+        >>> helper.screenGeometry_get()  # doctest: +SKIP
+        (1920, 1080)
+        >>> helper.connection_close()
+    """
 
     def __init__(self, command: str) -> None:
-        """Initialize helper client.
+        """Remember the helper command; nothing is started yet.
 
         Args:
-            command: command value.
-
-        Returns:
-            Result value.
+            command: Command line that starts the helper, split with shell
+                quoting rules, such as ``"sudo tx2tx-wayland-helper"``.
         """
         self._command: str = command
         self._process: subprocess.Popen[str] | None = None
-        self._stdin: TextIO | None = None
-        self._stdout: TextIO | None = None
+        self._stdin: IO[str] | None = None
+        self._stdout: IO[str] | None = None
 
     def connection_establish(self) -> None:
-        """Start helper process and validate handshake.
+        """Start the helper process and exchange the ``hello`` handshake.
 
-        Args:
-            None.
+        Does nothing if the helper is already running.
 
-        Returns:
-            Result value.
+        Raises:
+            RuntimeError: If the helper's pipes cannot be opened, if it exits
+                before answering, or if it answers the handshake with an
+                error.
+            OSError: If the helper command cannot be executed.
+
+        Example:
+            >>> helper = WaylandHelperClient("tx2tx-wayland-helper")
+            >>> helper.connection_establish()  # doctest: +SKIP
         """
-        """Start helper process and validate handshake."""
         if self._process is not None:
             return
 
@@ -51,294 +131,341 @@ class WaylandHelperClient:
         if self._stdin is None or self._stdout is None:
             raise RuntimeError("Failed to open helper stdin/stdout")
 
-        self._request("hello", {})
+        self._command_request(COMMAND_HELLO, {})
 
     def connection_close(self) -> None:
-        """Request shutdown and terminate helper process.
+        """Ask the helper to shut down, then terminate it.
 
-        Args:
-            None.
+        Sends ``shutdown`` without waiting for an answer, terminates the
+        process, and kills it if it has not exited within a second. Every
+        failure along the way is ignored, so this is safe to call during
+        cleanup and when the helper has already died.
 
-        Returns:
-            Result value.
+        Example:
+            >>> helper = WaylandHelperClient("tx2tx-wayland-helper")
+            >>> helper.connection_close()
         """
-        """Request shutdown and terminate helper process."""
         if self._stdin:
-            try:
-                self._stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+            with contextlib.suppress(Exception):
+                self._stdin.write(json.dumps({"cmd": COMMAND_SHUTDOWN}) + "\n")
                 self._stdin.flush()
-            except Exception:
-                pass
 
         if self._process:
-            try:
+            with contextlib.suppress(Exception):
                 self._process.terminate()
-            except Exception:
-                pass
             try:
-                self._process.wait(timeout=1.0)
+                self._process.wait(timeout=_PROCESS_EXIT_TIMEOUT_SECONDS)
             except Exception:
-                try:
+                with contextlib.suppress(Exception):
                     self._process.kill()
-                    self._process.wait(timeout=1.0)
-                except Exception:
-                    pass
+                    self._process.wait(timeout=_PROCESS_EXIT_TIMEOUT_SECONDS)
             self._process = None
             self._stdin = None
             self._stdout = None
 
     def connection_restart(self) -> None:
-        """Restart helper process and re-run handshake.
+        """Stop the helper and start a fresh one.
 
-        Returns:
-            None.
+        A new helper process starts with no devices grabbed and its pointer
+        estimate reset.
+
+        Raises:
+            RuntimeError: If the new helper fails its handshake.
+
+        Example:
+            >>> helper = WaylandHelperClient("tx2tx-wayland-helper")
+            >>> helper.connection_restart()  # doctest: +SKIP
         """
         self.connection_close()
         self.connection_establish()
 
-    def _request(self, cmd: str, payload: dict[str, Any]) -> Any:
-        """Send request to helper and parse JSON response.
+    def _command_request(self, cmd: str, payload: Mapping[str, object]) -> object:
+        """Send one command and wait for the helper's answer.
 
         Args:
-            cmd: Command name
-            payload: Command payload
+            cmd: Command name, one of the protocol's ``COMMAND_*`` constants.
+            payload: Command arguments, encoded as the request's ``payload``.
 
         Returns:
-            Helper result payload
+            The decoded ``result`` of the response, or None if the response
+            has none.
+
+        Raises:
+            RuntimeError: If the connection is not established; if the helper
+                closed its stdout, with whatever it wrote to stderr appended
+                to the message; or if the helper answered with an error, with
+                the helper's error text as the message.
         """
         if self._stdin is None or self._stdout is None:
             raise RuntimeError("Helper connection not established")
 
-        request = {"cmd": cmd, "payload": payload}
+        request: dict[str, object] = {"cmd": cmd, "payload": payload}
         self._stdin.write(json.dumps(request) + "\n")
         self._stdin.flush()
 
-        responseLine = self._stdout.readline()
+        responseLine: str = self._stdout.readline()
         if not responseLine:
-            stderrOutput = ""
+            stderrOutput: str = ""
             if self._process and self._process.stderr:
-                try:
+                with contextlib.suppress(Exception):
                     stderrOutput = self._process.stderr.read()
-                except Exception:
-                    pass
-            msg = "Helper terminated unexpectedly"
+            msg: str = "Helper terminated unexpectedly"
             if stderrOutput:
                 msg += f": {stderrOutput.strip()}"
             raise RuntimeError(msg)
 
-        response = json.loads(responseLine)
+        response: ResponseWire = json.loads(responseLine)
         if not response.get("ok", False):
-            raise RuntimeError(response.get("error", "Helper error"))
+            raise RuntimeError(response.get("error", _HELPER_ERROR_DEFAULT))
         return response.get("result")
 
     def screenGeometry_get(self) -> tuple[int, int]:
-        """Return screen geometry from helper.
-
-        Args:
-            None.
+        """Ask the helper for the screen size.
 
         Returns:
-            Screen geometry.
+            ``(width, height)`` in pixels.
+
+        Raises:
+            RuntimeError: If the helper does not know the screen size, or the
+                connection fails.
+
+        Example:
+            >>> helper.screenGeometry_get()  # doctest: +SKIP
+            (1920, 1080)
         """
-        """Return screen geometry from helper."""
-        result = self._request("screen_geometry_get", {})
+        result: GeometryWire = cast(
+            GeometryWire, self._command_request(COMMAND_SCREEN_GEOMETRY_GET, {})
+        )
         return int(result["width"]), int(result["height"])
 
     def pointerPosition_get(self) -> tuple[int, int]:
-        """Return pointer position from helper.
+        """Ask the helper for its estimate of the pointer position.
 
-        Args:
-            None.
+        The helper integrates relative motion itself, so this is an estimate,
+        not the compositor's cursor position.
 
         Returns:
-            Pointer position.
+            ``(x, y)`` in pixels.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.pointerPosition_get()  # doctest: +SKIP
+            (960, 540)
         """
-        """Return pointer position from helper."""
-        result = self._request("pointer_position_get", {})
+        result: PositionWire = cast(
+            PositionWire, self._command_request(COMMAND_POINTER_POSITION_GET, {})
+        )
         return int(result["x"]), int(result["y"])
 
     def cursorPosition_set(self, x: int, y: int) -> None:
-        """Set cursor position via helper.
+        """Move the cursor and reset the helper's pointer estimate.
 
         Args:
-            x: x value.
-            y: y value.
+            x: Target x in pixels.
+            y: Target y in pixels.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.cursorPosition_set(960, 540)  # doctest: +SKIP
+        """
+        self._command_request(COMMAND_CURSOR_POSITION_SET, {"x": x, "y": y})
+
+    def pointer_grab(self) -> GrabSummary:
+        """Grab every pointer device exclusively.
 
         Returns:
-            Result value.
+            How many devices were grabbed, were already held, or failed, with
+            their paths.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.pointer_grab().grabbed  # doctest: +SKIP
+            1
         """
-        """Set cursor position via helper."""
-        self._request("cursor_position_set", {"x": x, "y": y})
+        result: GrabWire = cast(GrabWire, self._command_request(COMMAND_POINTER_GRAB, {}))
+        return grabSummary_parse(result)
 
-    def pointer_grab(self) -> dict[str, Any]:
-        """Grab pointer via helper.
-
-        Args:
-            None.
+    def pointer_ungrab(self) -> UngrabSummary:
+        """Release one grab reference on every pointer device.
 
         Returns:
-            Dictionary containing `grabbed` and `failed` counts.
+            How many devices were released, are still held by another
+            reference, or failed, with their paths.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.pointer_ungrab().released  # doctest: +SKIP
+            1
         """
-        """Grab pointer via helper."""
-        result = self._request("pointer_grab", {})
-        return {
-            "grabbed": int(result.get("grabbed", 0)),
-            "already_grabbed": int(result.get("already_grabbed", 0)),
-            "failed": int(result.get("failed", 0)),
-            "grabbed_devices": list(result.get("grabbed_devices", [])),
-            "already_grabbed_devices": list(result.get("already_grabbed_devices", [])),
-            "failed_devices": list(result.get("failed_devices", [])),
-        }
+        result: UngrabWire = cast(UngrabWire, self._command_request(COMMAND_POINTER_UNGRAB, {}))
+        return ungrabSummary_parse(result)
 
-    def pointer_ungrab(self) -> dict[str, Any]:
-        """Release pointer grab via helper.
-
-        Args:
-            None.
+    def keyboard_grab(self) -> KeyboardGrabSummary:
+        """Grab every keyboard device exclusively.
 
         Returns:
-            Dictionary containing `released` and `failed` counts.
+            How many devices were grabbed, were already held, or failed, with
+            their paths, and the same for the typing keyboards among them.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.keyboard_grab().typingGrabbed  # doctest: +SKIP
+            1
         """
-        """Release pointer grab via helper."""
-        result = self._request("pointer_ungrab", {})
-        return {
-            "released": int(result.get("released", 0)),
-            "deferred_release": int(result.get("deferred_release", 0)),
-            "failed": int(result.get("failed", 0)),
-            "released_devices": list(result.get("released_devices", [])),
-            "deferred_release_devices": list(result.get("deferred_release_devices", [])),
-            "failed_devices": list(result.get("failed_devices", [])),
-        }
+        result: KeyboardGrabWire = cast(
+            KeyboardGrabWire, self._command_request(COMMAND_KEYBOARD_GRAB, {})
+        )
+        return keyboardGrabSummary_parse(result)
 
-    def keyboard_grab(self) -> dict[str, Any]:
-        """Grab keyboard via helper.
-
-        Args:
-            None.
+    def keyboard_ungrab(self) -> UngrabSummary:
+        """Release one grab reference on every keyboard device.
 
         Returns:
-            Dictionary containing `grabbed` and `failed` counts.
+            How many devices were released, are still held by another
+            reference, or failed, with their paths.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.keyboard_ungrab().released  # doctest: +SKIP
+            2
         """
-        """Grab keyboard via helper."""
-        result = self._request("keyboard_grab", {})
-        return {
-            "grabbed": int(result.get("grabbed", 0)),
-            "already_grabbed": int(result.get("already_grabbed", 0)),
-            "failed": int(result.get("failed", 0)),
-            "grabbed_devices": list(result.get("grabbed_devices", [])),
-            "already_grabbed_devices": list(result.get("already_grabbed_devices", [])),
-            "failed_devices": list(result.get("failed_devices", [])),
-            "typing_grabbed": int(result.get("typing_grabbed", 0)),
-            "required_failed": int(result.get("required_failed", 0)),
-            "required_failed_devices": list(result.get("required_failed_devices", [])),
-        }
-
-    def keyboard_ungrab(self) -> dict[str, Any]:
-        """Release keyboard grab via helper.
-
-        Args:
-            None.
-
-        Returns:
-            Dictionary containing `released` and `failed` counts.
-        """
-        """Release keyboard grab via helper."""
-        result = self._request("keyboard_ungrab", {})
-        return {
-            "released": int(result.get("released", 0)),
-            "deferred_release": int(result.get("deferred_release", 0)),
-            "failed": int(result.get("failed", 0)),
-            "released_devices": list(result.get("released_devices", [])),
-            "deferred_release_devices": list(result.get("deferred_release_devices", [])),
-            "failed_devices": list(result.get("failed_devices", [])),
-        }
+        result: UngrabWire = cast(UngrabWire, self._command_request(COMMAND_KEYBOARD_UNGRAB, {}))
+        return ungrabSummary_parse(result)
 
     def cursor_hide(self) -> bool:
-        """Hide cursor via helper.
-
-        Args:
-            None.
+        """Ask the helper to hide the cursor.
 
         Returns:
-            True if helper supports cursor hide/show operations, else False.
+            False if the helper says it cannot hide or show the cursor; True
+            otherwise, including when it does not say.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.cursor_hide()  # doctest: +SKIP
+            False
         """
-        """Hide cursor via helper."""
-        result = self._request("cursor_hide", {})
+        result: CursorSupportWire = cast(
+            CursorSupportWire, self._command_request(COMMAND_CURSOR_HIDE, {})
+        )
         return bool(result.get("supported", True))
 
     def cursor_show(self) -> bool:
-        """Show cursor via helper.
-
-        Args:
-            None.
+        """Ask the helper to show the cursor.
 
         Returns:
-            True if helper supports cursor hide/show operations, else False.
+            False if the helper says it cannot hide or show the cursor; True
+            otherwise, including when it does not say.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.cursor_show()  # doctest: +SKIP
+            False
         """
-        """Show cursor via helper."""
-        result = self._request("cursor_show", {})
+        result: CursorSupportWire = cast(
+            CursorSupportWire, self._command_request(COMMAND_CURSOR_SHOW, {})
+        )
         return bool(result.get("supported", True))
 
-    def inputEvents_read(self) -> tuple[list[dict[str, Any]], int]:
-        """Return pending input events and modifier state from helper.
-
-        Args:
-            None.
+    def inputEvents_read(self) -> InputEventBatch:
+        """Drain the input events the helper has captured since the last read.
 
         Returns:
-            Tuple of input events and modifier state.
-        """
-        """Return pending input events and modifier state from helper."""
-        result = self._request("input_events_read", {})
-        events = result.get("events", [])
-        modifierState = int(result.get("modifier_state", 0))
-        return events, modifierState
+            The captured button and key events, oldest first, with the
+            modifier state held when they were drained. Empty when nothing
+            was captured.
 
-    def mouseEvent_inject(self, payload: dict[str, Any]) -> None:
-        """Inject mouse event via helper.
+        Raises:
+            RuntimeError: If the connection fails.
+            KeyError: If the helper sends a button or key event without its
+                required keys.
+
+        Example:
+            >>> batch = helper.inputEvents_read()  # doctest: +SKIP
+            >>> [record.eventType.value for record in batch.events]  # doctest: +SKIP
+            ['key_press', 'key_release']
+        """
+        result: InputEventsWire = cast(
+            InputEventsWire, self._command_request(COMMAND_INPUT_EVENTS_READ, {})
+        )
+        return inputEventBatch_parse(result)
+
+    def mouseEvent_inject(self, event: MouseEvent) -> None:
+        """Inject a mouse move or button event through the helper.
 
         Args:
-            payload: payload value.
+            event: The event to inject. A move needs a position; a button
+                event needs a button.
 
-        Returns:
-            Result value.
+        Raises:
+            RuntimeError: If the helper rejects the event or the connection
+                fails.
+
+        Example:
+            >>> from tx2tx.common.types import EventType, Position
+            >>> press = MouseEvent(EventType.MOUSE_BUTTON_PRESS, position=Position(3, 4), button=1)
+            >>> helper.mouseEvent_inject(press)  # doctest: +SKIP
         """
-        """Inject mouse event via helper."""
-        self._request("inject_mouse", payload)
+        self._command_request(COMMAND_INJECT_MOUSE, mouseEvent_serialize(event))
 
-    def keyEvent_inject(self, payload: dict[str, Any]) -> None:
-        """Inject key event via helper.
+    def keyEvent_inject(self, event: KeyEvent) -> None:
+        """Inject a key press or release through the helper.
 
         Args:
-            payload: payload value.
+            event: The event to inject. Its keycode is written to the helper's
+                virtual keyboard unchanged.
 
-        Returns:
-            Result value.
+        Raises:
+            RuntimeError: If the helper rejects the event or the connection
+                fails.
+
+        Example:
+            >>> from tx2tx.common.types import EventType
+            >>> press = KeyEvent(EventType.KEY_PRESS, keycode=30)
+            >>> helper.keyEvent_inject(press)  # doctest: +SKIP
         """
-        """Inject key event via helper."""
-        self._request("inject_key", payload)
+        self._command_request(COMMAND_INJECT_KEY, keyEvent_serialize(event))
 
     def sessionNative_check(self) -> bool:
-        """Return True if helper reports native session.
-
-        Args:
-            None.
+        """Ask the helper whether it runs on a native session.
 
         Returns:
-            True if session is native.
+            True only if the helper says so; False when it does not say.
+
+        Raises:
+            RuntimeError: If the connection fails.
+
+        Example:
+            >>> helper.sessionNative_check()  # doctest: +SKIP
+            False
         """
-        """Return True if helper reports native session."""
-        result = self._request("session_is_native", {})
+        result: SessionWire = cast(
+            SessionWire, self._command_request(COMMAND_SESSION_IS_NATIVE, {})
+        )
         return bool(result.get("native", False))
 
     def connection_sync(self) -> None:
-        """Synchronize helper state.
+        """Round-trip a no-op command, so earlier commands are known handled.
 
-        Args:
-            None.
+        Raises:
+            RuntimeError: If the connection fails.
 
-        Returns:
-            Result value.
+        Example:
+            >>> helper.connection_sync()  # doctest: +SKIP
         """
-        """Synchronize helper state."""
-        self._request("sync", {})
+        self._command_request(COMMAND_SYNC, {})

@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import pytest
+
+pytest.importorskip("evdev")
+
 from tx2tx.wayland.device_components import GrabRefCounter
 
 
@@ -21,7 +27,11 @@ class _FakeRegistry:
 
 
 class _FakeDevice:
-    """Fake input device with controllable grab/ungrab behavior."""
+    """Fake input device with controllable grab/ungrab behavior.
+
+    ``grab`` and ``ungrab`` carry evdev's own method names, so they are
+    attributes bound to recorders rather than methods defined here.
+    """
 
     def __init__(self, fd: int) -> None:
         """Initialize fake device.
@@ -33,12 +43,14 @@ class _FakeDevice:
         self.grabCalls: int = 0
         self.ungrabCalls: int = 0
         self.ungrabShouldFail: bool = False
+        self.grab: Callable[[], None] = self._grab_record
+        self.ungrab: Callable[[], None] = self._ungrab_record
 
-    def grab(self) -> None:
+    def _grab_record(self) -> None:
         """Record grab call."""
         self.grabCalls += 1
 
-    def ungrab(self) -> None:
+    def _ungrab_record(self) -> None:
         """Record ungrab call or raise when configured.
 
         Raises:
@@ -50,7 +62,11 @@ class _FakeDevice:
 
 
 class TestGrabRefCounter:
-    """Tests for refcounted grab/ungrab lifecycle handling."""
+    """Tests for refcounted grab/ungrab lifecycle handling.
+
+    Example:
+        pytest tests/unit/test_wayland_device_components.py
+    """
 
     def test_ungrab_failure_clears_stale_refcount(self) -> None:
         """Ungrab failure should clear local refcount for recovery.
