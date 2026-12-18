@@ -6,106 +6,84 @@ The server is the causal root of the system. Physical keyboard and mouse are att
 
 == 2. Core Design
 
-The current design separates orchestration from policy.
+One `ServerSession` object holds everything a running server needs: the display backend, the input capturer, the pointer tracker, the network listener, the loaded config, the resolved key bindings and the mutable `ServerState`. Every function that acts on the server takes the session. There are no module-level singletons, callback bundles or pass-through wrappers; a reader can follow a call from the loop to the display backend without leaving plain function calls.
 
-Orchestration modules execute ordered runtime steps; policy modules make localized decisions. This split prevents monolithic control flow and keeps each function focused.
+Decisions that need no I/O (where to park the pointer, whether a return is due, which key a name means) live in pure modules and are tested with plain values.
 
 == 3. Module Graph
 
 [source,text]
 ----
-server/main.py
-  -> runtime.arguments_parse
-  -> runtime.server_run
+server/main.py          server_run: build session, run loop, tear down
+  -> bootstrap.py       session_build: config, logging, backend, bindings
+  -> loop.py            loopTick_process: one tick
+       -> handshake.py     messages received from clients
+       -> transitions.py   enter / work in / leave a remote context
+            -> hotkey.py      jump-hotkey sequence filter
+            -> keys.py        key-name tables, panic-key and hotkey bindings
+            -> placement.py   pure geometry (parking, re-entry, return test)
+       -> network.py       TCP listener and client connections
 
-runtime.server_run
-  -> server_runtime_coordinator.server_run
-
-server_runtime_coordinator
-  -> bootstrap (config/backend wiring)
-  -> runtime._process_polling_loop (loop adapter)
-
-runtime._process_polling_loop
-  -> runtime_loop.pollingLoop_process
-
-runtime_loop (orchestration)
-  -> handshake callback
-  -> center callback
-  -> remote callback
-  -> jump-hotkey callbacks
-
-policy modules (called via callbacks):
-  - server_handshake
-  - transition_state
-  - jump_hotkey_state
-  - recovery_state
-  - server_logging
-  - server_cli
+session.py              ServerSession (resources + state)
+state.py                ServerState (context, timestamps, hotkey progress)
+cli.py                  stand-alone server command line
 ----
 
 == 4. Runtime Flow
 
 [source,text]
 ----
-tick:
-  network accept/read
-  disconnect policy
-  pointer sample/log
+loopTick_process:
+  accept connections, handle received messages
+  stop if --die-on-disconnect and a client has gone
+  if no client connected: sleep, done
+  sample pointer position and velocity
   if context == CENTER:
-    center policy
+    jump hotkey, else centerContext_process (edge detection)
   else:
-    remote policy
-  sleep
+    remoteContext_process
+  sleep for the poll interval
 ----
 
-Within REMOTE policy:
+Within `remoteContext_process`:
 
 [source,text]
 ----
-resolve target
-  -> optional warp enforcement branch
-  -> optional return-to-center branch
-  -> pointer move send
-  -> input phase (jump hotkey, panic, event forwarding)
+resolve the client for the context   (none -> revert)
+return boundary reached?             (yes  -> hide remote cursor, revert)
+send pointer position if it moved    (send failed -> revert)
+read captured events
+  jump hotkey completed?             (yes  -> apply action)
+  panic key pressed?                 (yes  -> revert)
+  forward key and button events      (send failed -> revert)
 ----
 
 == 5. State Ownership
 
-`RuntimeStateProtocol` is the explicit state contract used by runtime and policy modules. The singleton instance remains a binding point for compatibility, but core logic consumes the protocol so state dependencies are explicit and testable.
+`ServerState` is a plain dataclass owned by the session. It records the current context, when the server last switched each way, the last pointer position sent, the active client's name and how far a jump-hotkey sequence has progressed. Tests create their own instance; nothing is shared between tests or between sessions.
 
 == 6. Transition and Recovery Semantics
 
-Transition logic is isolated in `transition_state.py`. Recovery to CENTER is isolated in `recovery_state.py`. This enforces a single recovery pathway and prevents divergent rollback behavior.
+`transitions.remoteContext_enter` is the only way into a remote context and `transitions.centerContext_revert` is the only way back, used for ordinary returns, the panic key, hotkey jumps and every failure. A revert switches state first, then releases grabs, shows the cursor and warps it back beside the edge it left through; each display step is attempted and a failure is logged, never raised, so the user is not left without input.
 
 [source,text]
 ----
-CENTER --(intent)--> REMOTE
-REMOTE --(boundary/panic/failure)--> CENTER
+CENTER --(edge crossing / jump hotkey)--> REMOTE
+REMOTE --(return boundary / panic key / jump hotkey / failure)--> CENTER
 ----
 
 == 7. Handshake and Identity Semantics
 
-Handshake processing and duplicate-name eviction are isolated in `server_handshake.py`. This keeps control-plane behavior independent from pointer/keyboard routing policy and preserves explicit zombie-client handling.
+`handshake.clientMessage_handle` records a client's name and screen size from its hello. Names are compared in lower case and input is routed by name, so a new connection claiming a name already in use disconnects the older one.
 
-== 8. Public Compatibility API
+== 8. Entry Points
 
-`runtime.py` retains stable entrypoints used by existing callers:
-
-- `arguments_parse`
-- `clientMessage_handle`
-- `logging_setup`
-- `server_run`
-
-Additional compatibility seams remain where tests and integration paths depend on runtime-level monkeypatching (`remoteContext_process`, `remoteWarpEnforcement_apply`, `remoteInputEvents_send`).
+- `tx2tx.server.main.server_run(args)`: called by the `tx2tx` command for server mode.
+- `tx2tx.server.main.main()`: stand-alone server command using `tx2tx.server.cli`.
 
 == 9. Verification Standard
 
-Every server-side change is expected to satisfy both:
-
-- static type check (`pyright`) on touched server modules
-- targeted unit tests for handshake, transition, recovery, jump hotkey, and runtime routing
-
-This is mandatory because server regressions are high-impact and often nonlinear over session time.
+Every server-side change is expected to pass `make lint`, `make typecheck` and `make test`. Server unit tests live in `tests/unit/test_server_*.py` and cover the handshake, placement geometry, the jump hotkey, routing, transitions and network routing.
 
 == 10. GNOME Truth Bridge Path
 
@@ -125,7 +103,7 @@ tx2tx.wayland.gnome_truth_bridge.GnomeTruthBridgePointerProvider
 WaylandDisplayBackend.pointerPosition_get
     |
     v
-PointerTracker.position_query -> transition_state.centerContext_process
+PointerTracker.position_query -> transitions.centerContext_process
 ----
 
 The design purpose is narrow and explicit: make pointer coordinates compositor-authoritative on GNOME without widening scope into a full compositor abstraction rewrite.

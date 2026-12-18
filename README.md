@@ -124,6 +124,8 @@ tx2tx/
 
 ## Documentation
 
+- `docs/quickstart.md`
+- `docs/testing.md`
 - `docs/overview.adoc`
 - `docs/architecture.adoc`
 - `docs/devstart.adoc`

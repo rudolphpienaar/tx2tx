@@ -1,4 +1,26 @@
-"""Server bootstrap helpers for config, logging, and backend wiring."""
+"""Start-up of a server: config, backend selection, and the session.
+
+Turns the parsed command line into a ready ``ServerSession``: the config is
+loaded and made available process-wide, logging is configured, the display
+backend is chosen and connected, and the panic key, jump hotkey and
+context-to-client map are resolved. A configuration the server cannot run
+with ends the process with an error message.
+
+Key components:
+    - session_build: do all of the above and return the session.
+    - backendOptions_resolve: merge command line and config into backend
+      options.
+    - contextToClientMap_build: map each configured side to its client name.
+
+Typical usage:
+    session = session_build(args)
+    session.network.server_start()
+
+Dependencies:
+    ``tx2tx.common``, ``tx2tx.input.factory`` and the server's ``keys``,
+    ``network`` and ``session`` modules. Command-line values win over config
+    values wherever both exist.
+"""
 
 from __future__ import annotations
 
@@ -7,30 +29,200 @@ import logging
 import sys
 from pathlib import Path
 
+from tx2tx import BUILD_LABEL
 from tx2tx.common.config import Config, ConfigLoader
+from tx2tx.common.layout import ClientPosition
+from tx2tx.common.logging_setup import logging_setup
 from tx2tx.common.runtime_models import ServerBackendOptions
 from tx2tx.common.settings import settings
-from tx2tx.common.types import ScreenContext
-from tx2tx.input.backend import DisplayBackend, InputCapturer
+from tx2tx.common.types import Position, Screen, ScreenContext
+from tx2tx.input.backend import DisplayBackend
 from tx2tx.input.factory import serverBackend_create
+from tx2tx.input.pointer import PointerTracker
+from tx2tx.server.keys import jumpHotkeyConfig_parse, panicKeyConfig_parse
+from tx2tx.server.network import ServerNetwork
+from tx2tx.server.session import ServerSession
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
+
+EXIT_FAILURE: int = 1
+BACKEND_X11: str = "x11"
+BACKEND_WAYLAND: str = "wayland"
+SUPPORTED_BACKENDS: frozenset[str] = frozenset({BACKEND_X11, BACKEND_WAYLAND})
+POINTER_PROVIDER_HELPER: str = "helper"
+POINTER_PROVIDER_GNOME_BRIDGE: str = "gnome_bridge"
+SUPPORTED_POINTER_PROVIDERS: frozenset[str] = frozenset(
+    {POINTER_PROVIDER_HELPER, "gnome", POINTER_PROVIDER_GNOME_BRIDGE}
+)
 
 
-def configWithSettings_load(args: argparse.Namespace) -> Config:
-    """
-    Load configuration and initialize settings singleton.
+def session_build(args: argparse.Namespace) -> ServerSession:
+    """Build a ready-to-run server session from the parsed command line.
 
     Args:
-        args: Parsed server CLI args.
+        args: Parsed command line of the ``tx2tx`` command or of the
+            stand-alone server command.
 
     Returns:
-        Loaded config.
+        The session, with its display backend connected and its network
+        listener created but not yet started.
+
+    Raises:
+        SystemExit: If the config cannot be loaded, names an unsupported
+            backend or client position, or the display backend cannot be
+            reached.
+
+    Example:
+        >>> session = session_build(args)  # doctest: +SKIP
     """
-    config_path: Path | None = Path(args.config) if args.config else None
+    config: Config = _config_load(args)
+    logging_setup(
+        getattr(args, "log_level", None) or config.logging.level,
+        config.logging.format,
+        config.logging.file,
+    )
+    _startupConfiguration_log(config)
+
+    backendOptions: ServerBackendOptions = backendOptions_resolve(args, config)
+    displayManager, inputCapturer = serverBackend_create(
+        backendName=backendOptions.backendName,
+        displayName=config.server.display,
+        overlayEnabled=backendOptions.overlayEnabled,
+        x11native=backendOptions.x11native,
+        waylandHelper=backendOptions.waylandHelper,
+        waylandScreenWidth=backendOptions.waylandScreenWidth,
+        waylandScreenHeight=backendOptions.waylandScreenHeight,
+        waylandPointerProvider=backendOptions.waylandPointerProvider,
+        waylandGnomeBridgeSocket=backendOptions.waylandGnomeBridgeSocket,
+    )
+    screenGeometry: Screen = _display_connect(displayManager, backendOptions)
+
+    pointerTracker: PointerTracker = PointerTracker(
+        displayManager=displayManager,
+        edgeThreshold=config.server.edgeThreshold,
+        velocityThreshold=config.server.velocityThreshold,
+    )
+    logger.info(
+        "Pointer tracker initialized (velocity_threshold=%s)", config.server.velocityThreshold
+    )
+    _clientPosition_validate(config)
+
+    return ServerSession(
+        config=config,
+        displayManager=displayManager,
+        inputCapturer=inputCapturer,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
+        network=ServerNetwork(
+            host=config.server.host,
+            port=config.server.port,
+            maxClients=config.server.maxClients,
+        ),
+        contextToClient=contextToClientMap_build(config),
+        panicKey=panicKeyConfig_parse(config),
+        jumpHotkey=jumpHotkeyConfig_parse(config),
+        dieOnDisconnect=bool(getattr(args, "die_on_disconnect", False)),
+    )
+
+
+def _startupConfiguration_log(config: Config) -> None:
+    """Log the configuration the server is starting with.
+
+    Args:
+        config: Loaded configuration.
+    """
+    logger.info("tx2tx server v%s", BUILD_LABEL)
+    logger.info("Server name: %s", config.server.name)
+    logger.info("Listening on %s:%s", config.server.host, config.server.port)
+    logger.info("Edge threshold: %s pixels", config.server.edgeThreshold)
+    logger.info("Velocity threshold: %s px/s (edge resistance)", config.server.velocityThreshold)
+    logger.info("Display: %s", config.server.display or "$DISPLAY")
+    logger.info("Max clients: %s", config.server.maxClients)
+
+    if not config.clients:
+        logger.warning("No clients configured in config.yml")
+        return
+    logger.info("Configured clients: %s", len(config.clients))
+    for client in config.clients:
+        logger.info("  - %s (position: %s)", client.name, client.position)
+
+
+def _display_connect(
+    displayManager: DisplayBackend, backendOptions: ServerBackendOptions
+) -> Screen:
+    """Connect the display backend and read the screen size.
+
+    Args:
+        displayManager: Backend to connect.
+        backendOptions: Resolved options; on Wayland with calibration asked
+            for, the pointer is warped to the centre of the screen so the
+            helper's idea of its position matches the compositor's.
+
+    Returns:
+        Size of the server's screen, in pixels.
+
+    Raises:
+        SystemExit: If the backend cannot be reached.
+    """
+    try:
+        displayManager.connection_establish()
+        screenGeometry: Screen = displayManager.screenGeometry_get()
+        logger.info("Screen geometry: %sx%s", screenGeometry.width, screenGeometry.height)
+        if (
+            backendOptions.backendName.lower() == BACKEND_WAYLAND
+            and backendOptions.waylandCalibrate
+        ):
+            centerPosition: Position = Position(
+                x=screenGeometry.width // 2, y=screenGeometry.height // 2
+            )
+            logger.info(
+                "[CALIBRATE] Warping cursor to (%s, %s) to sync helper state",
+                centerPosition.x,
+                centerPosition.y,
+            )
+            displayManager.cursorPosition_set(centerPosition)
+    except Exception as error:
+        logger.error("Failed to connect to display backend: %s", error)
+        sys.exit(EXIT_FAILURE)
+    return screenGeometry
+
+
+def _clientPosition_validate(config: Config) -> None:
+    """Check that the configured client position is one the server knows.
+
+    Args:
+        config: Loaded configuration; ``config.server.clientPosition`` is
+            checked.
+
+    Raises:
+        SystemExit: If the position is not a ``ClientPosition`` value.
+    """
+    try:
+        clientPosition: ClientPosition = ClientPosition(config.server.clientPosition)
+    except ValueError:
+        logger.error("Invalid client_position in config: %s", config.server.clientPosition)
+        sys.exit(EXIT_FAILURE)
+    logger.info("Client position: %s", clientPosition.value)
+
+
+def _config_load(args: argparse.Namespace) -> Config:
+    """Load the config file, apply command-line overrides, and publish it.
+
+    Args:
+        args: Parsed command line; ``config``, ``name``, ``host``, ``port``,
+            ``edge_threshold``, ``display`` and ``overlay_enabled`` are read.
+
+    Returns:
+        The loaded config, which has also been set on the process-wide
+        ``settings`` object.
+
+    Raises:
+        SystemExit: If no config file is found or it cannot be read.
+    """
+    configPath: Path | None = Path(args.config) if args.config else None
     try:
         config: Config = ConfigLoader.configWithOverrides_load(
-            file_path=config_path,
+            filePath=configPath,
             name=args.name,
             host=args.host,
             port=args.port,
@@ -38,163 +230,134 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
             display=args.display,
             overlay_enabled=getattr(args, "overlay_enabled", None),
         )
-    except FileNotFoundError as e:
-        print(f"Error: {e}", file=sys.stderr)
+    except FileNotFoundError as error:
+        print(f"Error: {error}", file=sys.stderr)
         print("Create a config.yml file or specify path with --config", file=sys.stderr)
-        sys.exit(1)
-    except Exception as e:
-        print(f"Error loading config: {e}", file=sys.stderr)
-        sys.exit(1)
-    settings.initialize(config)
+        sys.exit(EXIT_FAILURE)
+    except Exception as error:
+        print(f"Error loading config: {error}", file=sys.stderr)
+        sys.exit(EXIT_FAILURE)
+    settings.config_set(config)
     return config
 
 
-def loggingWithConfig_setup(
-    args: argparse.Namespace, config: Config, logging_setup_func
-) -> None:
-    """
-    Setup logging from config and CLI override.
-
-    Args:
-        args: Parsed server args.
-        config: Loaded config.
-        logging_setup_func: Logging setup callback.
-    """
-    log_level: str = getattr(args, "log_level", None) or config.logging.level
-    logging_setup_func(log_level, config.logging.format, config.logging.file)
-
-
 def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBackendOptions:
-    """
-    Resolve backend policy/options from CLI and config.
+    """Merge command line and config into the options a backend is built from.
 
     Args:
-        args: Parsed server args.
-        config: Loaded config.
+        args: Parsed command line. Any of ``x11native``, ``overlay_enabled``,
+            ``backend`` and the ``wayland_*`` options may be absent.
+        config: Loaded configuration, used wherever the command line is
+            silent.
 
     Returns:
-        Typed backend options.
+        The resolved options.
+
+    Raises:
+        SystemExit: If the backend or Wayland pointer provider is not
+            supported, the Wayland backend has no helper command, or the
+            ``gnome_bridge`` provider has no socket path.
+
+    Example:
+        >>> options = backendOptions_resolve(args, config)  # doctest: +SKIP
     """
     x11native: bool = bool(getattr(args, "x11native", False))
-    overlay_enabled: bool
+    overlayEnabled: bool = False
     if x11native:
-        overlay_enabled = False
         logger.info("Native X11 mode enabled (--x11native)")
     else:
-        overlay_arg: bool | None = getattr(args, "overlay_enabled", None)
-        overlay_enabled = (
-            config.server.overlay_enabled if overlay_arg is None else bool(overlay_arg)
-        )
-        if overlay_enabled:
+        overlayArg: bool | None = getattr(args, "overlay_enabled", None)
+        overlayEnabled = config.server.overlayEnabled if overlayArg is None else bool(overlayArg)
+        if overlayEnabled:
             logger.info("Overlay window enabled (Crostini mode)")
 
-    backend_name: str = getattr(args, "backend", None) or config.backend.name or "x11"
-    if backend_name.lower() not in {"x11", "wayland"}:
-        logger.error(f"Unsupported backend '{backend_name}'. Supported: x11, wayland.")
-        sys.exit(1)
-    logger.info(f"Backend: {backend_name}")
+    backendName: str = getattr(args, "backend", None) or config.backend.name or BACKEND_X11
+    waylandSelected: bool = backendName.lower() == BACKEND_WAYLAND
+    if backendName.lower() not in SUPPORTED_BACKENDS:
+        logger.error("Unsupported backend '%s'. Supported: x11, wayland.", backendName)
+        sys.exit(EXIT_FAILURE)
+    logger.info("Backend: %s", backendName)
 
-    wayland_helper: str | None = (
-        getattr(args, "wayland_helper", None) or config.backend.wayland.helper_command
+    waylandHelper: str | None = (
+        getattr(args, "wayland_helper", None) or config.backend.wayland.helperCommand
     )
-    if backend_name.lower() == "wayland" and not wayland_helper:
+    if waylandSelected and not waylandHelper:
         logger.error(
             "Wayland backend requires a helper command. "
             "Provide --wayland-helper or set backend.wayland.helper_command in config."
         )
-        sys.exit(1)
-    wayland_screen_width: int | None = (
-        getattr(args, "wayland_screen_width", None) or config.backend.wayland.screen_width
-    )
-    wayland_screen_height: int | None = (
-        getattr(args, "wayland_screen_height", None) or config.backend.wayland.screen_height
-    )
-    wayland_calibrate: bool = bool(
-        getattr(args, "wayland_calibrate", False) or config.backend.wayland.calibrate
-    )
-    wayland_pointer_provider: str = (
+        sys.exit(EXIT_FAILURE)
+
+    waylandPointerProvider: str = (
         getattr(args, "wayland_pointer_provider", None)
-        or config.backend.wayland.pointer_provider
-        or "helper"
+        or config.backend.wayland.pointerProvider
+        or POINTER_PROVIDER_HELPER
     ).lower()
-    wayland_gnome_bridge_socket: str | None = (
+    waylandGnomeBridgeSocket: str | None = (
         getattr(args, "wayland_gnome_bridge_socket", None)
-        or config.backend.wayland.gnome_bridge_socket
+        or config.backend.wayland.gnomeBridgeSocket
     )
-    if wayland_pointer_provider not in {"helper", "gnome", "gnome_bridge"}:
+    if waylandPointerProvider not in SUPPORTED_POINTER_PROVIDERS:
         logger.error(
             "Unsupported Wayland pointer provider '%s'. Supported: helper, gnome, gnome_bridge.",
-            wayland_pointer_provider,
+            waylandPointerProvider,
         )
-        sys.exit(1)
-    if wayland_pointer_provider == "gnome_bridge" and not wayland_gnome_bridge_socket:
+        sys.exit(EXIT_FAILURE)
+    bridgeSelected: bool = waylandPointerProvider == POINTER_PROVIDER_GNOME_BRIDGE
+    if bridgeSelected and not waylandGnomeBridgeSocket:
         logger.error(
             "Wayland gnome_bridge pointer provider requires --wayland-gnome-bridge-socket "
             "or backend.wayland.gnome_bridge_socket in config."
         )
-        sys.exit(1)
-    if backend_name.lower() == "wayland":
-        logger.info("Wayland pointer provider: %s", wayland_pointer_provider)
-        if wayland_pointer_provider == "gnome_bridge":
-            logger.info("Wayland GNOME bridge socket: %s", wayland_gnome_bridge_socket)
+        sys.exit(EXIT_FAILURE)
+    if waylandSelected:
+        logger.info("Wayland pointer provider: %s", waylandPointerProvider)
+        if bridgeSelected:
+            logger.info("Wayland GNOME bridge socket: %s", waylandGnomeBridgeSocket)
 
     return ServerBackendOptions(
-        backend_name=backend_name,
-        overlay_enabled=overlay_enabled,
+        backendName=backendName,
+        overlayEnabled=overlayEnabled,
         x11native=x11native,
-        wayland_helper=wayland_helper,
-        wayland_screen_width=wayland_screen_width,
-        wayland_screen_height=wayland_screen_height,
-        wayland_calibrate=wayland_calibrate,
-        wayland_pointer_provider=wayland_pointer_provider,
-        wayland_gnome_bridge_socket=wayland_gnome_bridge_socket,
-    )
-
-
-def serverBackendComponents_create(
-    config: Config, backend_options: ServerBackendOptions
-) -> tuple[DisplayBackend, InputCapturer]:
-    """
-    Create server backend display and input components.
-
-    Args:
-        config: Loaded config.
-        backend_options: Resolved backend options.
-
-    Returns:
-        Display backend and input capturer.
-    """
-    return serverBackend_create(
-        backend_name=backend_options.backend_name,
-        display_name=config.server.display,
-        overlay_enabled=backend_options.overlay_enabled,
-        x11native=backend_options.x11native,
-        wayland_helper=backend_options.wayland_helper,
-        wayland_screen_width=backend_options.wayland_screen_width,
-        wayland_screen_height=backend_options.wayland_screen_height,
-        wayland_pointer_provider=backend_options.wayland_pointer_provider,
-        wayland_gnome_bridge_socket=backend_options.wayland_gnome_bridge_socket,
+        waylandHelper=waylandHelper,
+        waylandScreenWidth=(
+            getattr(args, "wayland_screen_width", None) or config.backend.wayland.screenWidth
+        ),
+        waylandScreenHeight=(
+            getattr(args, "wayland_screen_height", None) or config.backend.wayland.screenHeight
+        ),
+        waylandCalibrate=bool(
+            getattr(args, "wayland_calibrate", False) or config.backend.wayland.calibrate
+        ),
+        waylandPointerProvider=waylandPointerProvider,
+        waylandGnomeBridgeSocket=waylandGnomeBridgeSocket,
     )
 
 
 def contextToClientMap_build(config: Config) -> dict[ScreenContext, str]:
-    """
-    Build context-to-client map from configured clients.
+    """Map each configured side of the server's screen to its client's name.
 
     Args:
-        config: Loaded config.
+        config: Loaded configuration; ``config.clients`` is read. A client
+            whose position is not a screen context is logged and skipped.
 
     Returns:
-        Context-to-client name map.
+        Screen context to lower-cased client name.
+
+    Example:
+        >>> from types import SimpleNamespace
+        >>> clients = [SimpleNamespace(name="Tablet", position="West")]
+        >>> contextToClientMap_build(SimpleNamespace(clients=clients))
+        {<ScreenContext.WEST: 'west'>: 'tablet'}
     """
-    context_to_client: dict[ScreenContext, str] = {}
-    if config.clients:
-        for client_cfg in config.clients:
-            try:
-                context: ScreenContext = ScreenContext(client_cfg.position.lower())
-                context_to_client[context] = client_cfg.name.lower()
-            except ValueError:
-                logger.warning(
-                    f"Invalid position '{client_cfg.position}' for client {client_cfg.name}"
-                )
-    return context_to_client
+    contextToClient: dict[ScreenContext, str] = {}
+    for clientConfig in config.clients or []:
+        try:
+            context: ScreenContext = ScreenContext(clientConfig.position.lower())
+        except ValueError:
+            logger.warning(
+                "Invalid position '%s' for client %s", clientConfig.position, clientConfig.name
+            )
+            continue
+        contextToClient[context] = clientConfig.name.lower()
+    return contextToClient

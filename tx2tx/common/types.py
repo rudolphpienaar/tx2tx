@@ -1,12 +1,58 @@
-"""Common types and data structures for tx2tx"""
+"""Value types shared by the tx2tx server, client, protocol and backends.
+
+Everything that crosses a package boundary in tx2tx is expressed in these
+types: where the pointer is (in pixels or as a resolution-independent
+fraction of a screen), what kind of input event occurred, which edge of a
+screen was crossed, and which screen currently owns the pointer and keyboard.
+
+Key components:
+    - EventType: kinds of input event carried between server and client.
+    - Direction: the four screen edges.
+    - ScreenContext: which screen currently has control of input.
+    - Position: an absolute pixel position.
+    - NormalizedPoint: a position as fractions of a screen's width and height.
+    - Screen: screen dimensions, converting between the two position forms.
+    - MouseEvent: one pointer motion or button event.
+    - KeyEvent: one key press or release.
+    - ScreenTransition: a boundary crossing, with its edge and position.
+
+Typical usage:
+    screen = Screen(width=1920, height=1080)
+    point = screen.coordinates_normalize(Position(x=960, y=540))
+    event = MouseEvent(eventType=EventType.MOUSE_MOVE, normalizedPoint=point)
+
+Dependencies:
+    Standard library only. Pixel coordinates have their origin at the top-left
+    corner of a screen, x growing rightwards and y growing downwards.
+"""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+
+NORMALIZED_MINIMUM: float = -1.0
+NORMALIZED_MAXIMUM: float = 1.0
 
 
 class EventType(Enum):
-    """Types of input events"""
+    """Kinds of input event carried between server and client.
+
+    The values are the strings used on the wire.
+
+    Attributes:
+        MOUSE_MOVE: The pointer moved.
+        MOUSE_BUTTON_PRESS: A mouse button went down.
+        MOUSE_BUTTON_RELEASE: A mouse button came up.
+        KEY_PRESS: A key went down.
+        KEY_RELEASE: A key came up.
+        SCREEN_ENTER: The pointer entered a screen.
+        SCREEN_LEAVE: The pointer left a screen.
+
+    Example:
+        >>> EventType("key_press")
+        <EventType.KEY_PRESS: 'key_press'>
+    """
 
     MOUSE_MOVE = "mouse_move"
     MOUSE_BUTTON_PRESS = "mouse_button_press"
@@ -18,7 +64,18 @@ class EventType(Enum):
 
 
 class Direction(Enum):
-    """Screen edge directions"""
+    """The edge of a screen that the pointer reached or crossed.
+
+    Attributes:
+        LEFT: The edge at x = 0.
+        RIGHT: The edge at the last pixel column.
+        TOP: The edge at y = 0.
+        BOTTOM: The edge at the last pixel row.
+
+    Example:
+        >>> Direction("left")
+        <Direction.LEFT: 'left'>
+    """
 
     LEFT = "left"
     RIGHT = "right"
@@ -27,242 +84,270 @@ class Direction(Enum):
 
 
 class ScreenContext(Enum):
-    """Global context - which screen has active control"""
+    """Which screen currently has control of the pointer and keyboard.
 
-    CENTER = "center"  # Server has control, cursor shown
-    WEST = "west"  # West client has control, cursor hidden
-    EAST = "east"  # East client has control, cursor hidden
-    NORTH = "north"  # North client has control, cursor hidden
-    SOUTH = "south"  # South client has control, cursor hidden
+    Attributes:
+        CENTER: The server has control and its cursor is shown.
+        WEST: The client to the west has control; the server cursor is hidden.
+        EAST: The client to the east has control; the server cursor is hidden.
+        NORTH: The client to the north has control; the server cursor is hidden.
+        SOUTH: The client to the south has control; the server cursor is hidden.
+
+    Example:
+        >>> ScreenContext("west")
+        <ScreenContext.WEST: 'west'>
+    """
+
+    CENTER = "center"
+    WEST = "west"
+    EAST = "east"
+    NORTH = "north"
+    SOUTH = "south"
 
 
 @dataclass(frozen=True)
 class Position:
-    """Absolute pixel position on a screen"""
+    """An absolute pixel position on a screen.
+
+    Attributes:
+        x: Pixels from the left edge.
+        y: Pixels from the top edge.
+
+    Example:
+        >>> Position(x=100, y=200)
+        Position(x=100, y=200)
+    """
 
     x: int
     y: int
 
     def bounds_check(self, width: int, height: int) -> bool:
-        """
-        Check if position is within given bounds
-        
+        """Report whether the position lies inside a width-by-height area.
+
         Args:
-            width: width value.
-            height: height value.
-        
+            width: Width of the area in pixels; valid x is ``0`` to ``width - 1``.
+            height: Height of the area in pixels; valid y is ``0`` to
+                ``height - 1``.
+
         Returns:
-            Result value.
+            True if both coordinates are inside the area.
+
+        Example:
+            >>> Position(x=100, y=200).bounds_check(1920, 1080)
+            True
+            >>> Position(x=1920, y=200).bounds_check(1920, 1080)
+            False
         """
-        """Check if position is within given bounds"""
         return 0 <= self.x < width and 0 <= self.y < height
-
-    def isWithinBounds(self, width: int, height: int) -> bool:
-        """
-        Backward-compatible alias for `bounds_check`.
-
-        Args:
-            width: Screen width in pixels.
-            height: Screen height in pixels.
-
-        Returns:
-            True if the position is within `[0, width)` and `[0, height)`.
-        """
-        return self.bounds_check(width, height)
 
 
 @dataclass(frozen=True)
 class NormalizedPoint:
-    """Normalized coordinates in 0.0-1.0 range
+    """A position as fractions of a screen's width and height.
 
-    Represents a position relative to screen dimensions where:
-    - x: 0.0 = left edge, 1.0 = right edge
-    - y: 0.0 = top edge, 1.0 = bottom edge
+    Normalized coordinates let two screens of different resolutions agree on
+    where the pointer is: 0.0 is the left or top edge and 1.0 is the right or
+    bottom edge. Negative values down to -1.0 are accepted because (-1.0, -1.0)
+    is the signal that tells a client to hide its cursor.
 
-    Used for transmitting coordinates between screens of different resolutions.
+    Attributes:
+        x: Fraction of the screen width, 0.0 at the left edge to 1.0 at the
+            right edge.
+        y: Fraction of the screen height, 0.0 at the top edge to 1.0 at the
+            bottom edge.
+
+    Example:
+        >>> NormalizedPoint(x=0.5, y=0.75)
+        NormalizedPoint(x=0.5, y=0.75)
     """
 
-    x: float  # 0.0-1.0
-    y: float  # 0.0-1.0
+    x: float
+    y: float
 
     def __post_init__(self) -> None:
+        """Reject coordinates outside the accepted range.
+
+        Raises:
+            ValueError: If either coordinate is outside -1.0 to 1.0.
         """
-        Validate that coordinates are in valid range
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Validate that coordinates are in valid range"""
-        # Allow slightly out of bounds for edge cases (like hide signal at -1.0)
-        if not (-1.0 <= self.x <= 1.0) or not (-1.0 <= self.y <= 1.0):
+        if not (NORMALIZED_MINIMUM <= self.x <= NORMALIZED_MAXIMUM) or not (
+            NORMALIZED_MINIMUM <= self.y <= NORMALIZED_MAXIMUM
+        ):
             raise ValueError(
-                f"NormalizedPoint coordinates must be in range [-1.0, 1.0], got ({self.x}, {self.y})"
+                "NormalizedPoint coordinates must be in range [-1.0, 1.0], "
+                f"got ({self.x}, {self.y})"
             )
 
 
 @dataclass(frozen=True)
 class Screen:
-    """A display screen with dimensions and coordinate space
+    """The pixel dimensions of a display, and conversions to and from fractions.
 
-    Encapsulates both the physical properties of a screen (pixel dimensions)
-    and provides coordinate transformation between pixel positions and
-    normalized points.
+    Attributes:
+        width: Width in pixels.
+        height: Height in pixels.
+
+    Example:
+        >>> screen = Screen(width=1920, height=1080)
+        >>> screen.coordinates_normalize(Position(x=960, y=540))
+        NormalizedPoint(x=0.5, y=0.5)
     """
 
     width: int
     height: int
 
-    def contains(self, pos: Position) -> bool:
-        """
-        Check if pixel position is within screen bounds
-        
+    def position_contains(self, pos: Position) -> bool:
+        """Report whether a pixel position lies on this screen.
+
         Args:
-            pos: pos value.
-        
+            pos: Pixel position to test.
+
         Returns:
-            Result value.
+            True if ``pos`` is inside the screen's bounds.
+
+        Example:
+            >>> Screen(width=1920, height=1080).position_contains(Position(x=2000, y=540))
+            False
         """
-        """Check if pixel position is within screen bounds"""
         return pos.bounds_check(self.width, self.height)
 
     def coordinates_normalize(self, pos: Position) -> NormalizedPoint:
-        """
-        Convert pixel position to normalized point
-        
+        """Convert a pixel position to fractions of this screen.
+
+        Coordinates outside the screen are clamped to it first, so the result
+        is always within 0.0 to 1.0.
+
         Args:
-            pos: Absolute pixel position
-        
+            pos: Pixel position, on or off the screen.
+
         Returns:
-            Normalized point in 0.0-1.0 range
-        
+            The position as fractions of the screen's width and height.
+
         Example:
-            screen = Screen(width=1920, height=1080)
-            pos = Position(x=960, y=540)  # Center of screen
-            npt = screen.coordinates_normalize(pos)   # NormalizedPoint(x=0.5, y=0.5)
+            >>> screen = Screen(width=1920, height=1080)
+            >>> screen.coordinates_normalize(Position(x=960, y=540))
+            NormalizedPoint(x=0.5, y=0.5)
+            >>> screen.coordinates_normalize(Position(x=-10, y=2000))
+            NormalizedPoint(x=0.0, y=1.0)
         """
-        x_clamped: int = max(0, min(pos.x, self.width))
-        y_clamped: int = max(0, min(pos.y, self.height))
-        return NormalizedPoint(x=x_clamped / self.width, y=y_clamped / self.height)
-
-    def normalize(self, pos: Position) -> NormalizedPoint:
-        """
-        Backward-compatible alias for `coordinates_normalize`.
-
-        Args:
-            pos: Absolute pixel position.
-
-        Returns:
-            Normalized coordinate point.
-        """
-        return self.coordinates_normalize(pos)
+        xClamped: int = max(0, min(pos.x, self.width))
+        yClamped: int = max(0, min(pos.y, self.height))
+        return NormalizedPoint(x=xClamped / self.width, y=yClamped / self.height)
 
     def coordinates_denormalize(self, npt: NormalizedPoint) -> Position:
-        """
-        Convert normalized point to pixel position
-        
+        """Convert fractions of this screen to a pixel position.
+
         Args:
-            npt: Normalized point in 0.0-1.0 range
-        
+            npt: Position as fractions of the screen's width and height.
+
         Returns:
-            Absolute pixel position
-        
+            The pixel position, with fractional pixels truncated toward zero.
+
         Example:
-            screen = Screen(width=1920, height=1080)
-            npt = NormalizedPoint(x=0.5, y=0.5)
-            pos = screen.coordinates_denormalize(npt)  # Position(x=960, y=540)
+            >>> screen = Screen(width=1920, height=1080)
+            >>> screen.coordinates_denormalize(NormalizedPoint(x=0.5, y=0.5))
+            Position(x=960, y=540)
         """
         return Position(x=int(npt.x * self.width), y=int(npt.y * self.height))
-
-    def denormalize(self, npt: NormalizedPoint) -> Position:
-        """
-        Backward-compatible alias for `coordinates_denormalize`.
-
-        Args:
-            npt: Normalized coordinate point.
-
-        Returns:
-            Absolute pixel position.
-        """
-        return self.coordinates_denormalize(npt)
-
-
-# Backward compatibility alias
-ScreenGeometry = Screen
 
 
 @dataclass(frozen=True)
 class MouseEvent:
-    """Mouse event data
+    """One pointer motion or button event.
 
-    Supports both pixel positions (for local event injection) and normalized
-    coordinates (for protocol transmission between different resolution screens).
+    An event carries its location as pixels, as fractions of a screen, or
+    both. Motion sent over the protocol uses ``normalizedPoint`` so that it is
+    independent of resolution; button events and local injection use
+    ``position``.
 
-    For MOUSE_MOVE over protocol: use normalized_point
-    For button events: use position (local pixel coordinates)
+    Attributes:
+        eventType: What happened: motion, button press or button release.
+        position: Location in pixels on the local screen, if known.
+        normalizedPoint: Location as fractions of a screen, if known.
+        button: Button number for button events: 1 is left, 2 is middle and
+            3 is right. None for motion.
+
+    Example:
+        >>> event = MouseEvent(eventType=EventType.MOUSE_BUTTON_PRESS,
+        ...                    position=Position(x=10, y=20), button=1)
+        >>> event.buttonEvent_check()
+        True
     """
 
-    event_type: EventType
-    position: Optional[Position] = None  # Pixel coordinates (local use)
-    normalized_point: Optional[NormalizedPoint] = None  # Normalized coords (protocol use)
-    button: Optional[int] = None  # 1=left, 2=middle, 3=right
+    eventType: EventType
+    position: Position | None = None
+    normalizedPoint: NormalizedPoint | None = None
+    button: int | None = None
 
     def __post_init__(self) -> None:
+        """Reject an event that has no location at all.
+
+        Raises:
+            ValueError: If both ``position`` and ``normalizedPoint`` are None.
         """
-        Validate that at least one position type is provided
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Validate that at least one position type is provided"""
-        if self.position is None and self.normalized_point is None:
+        if self.position is None and self.normalizedPoint is None:
             raise ValueError("MouseEvent must have either position or normalized_point")
 
     def buttonEvent_check(self) -> bool:
-        """
-        Check if this is a button press/release event
-        
-        Args:
-            None.
-        
+        """Report whether this is a button press or release, not motion.
+
         Returns:
-            Result value.
+            True for ``MOUSE_BUTTON_PRESS`` and ``MOUSE_BUTTON_RELEASE``.
+
+        Example:
+            >>> move = MouseEvent(eventType=EventType.MOUSE_MOVE, position=Position(x=1, y=2))
+            >>> move.buttonEvent_check()
+            False
         """
-        """Check if this is a button press/release event"""
-        return self.event_type in (EventType.MOUSE_BUTTON_PRESS, EventType.MOUSE_BUTTON_RELEASE)
+        return self.eventType in (EventType.MOUSE_BUTTON_PRESS, EventType.MOUSE_BUTTON_RELEASE)
 
 
 @dataclass(frozen=True)
 class KeyEvent:
-    """Keyboard event data"""
+    """One key press or release.
 
-    event_type: EventType
+    Attributes:
+        eventType: ``KEY_PRESS`` or ``KEY_RELEASE``.
+        keycode: Hardware keycode as reported by the capturing backend.
+        keysym: X11 keysym for the key, if the backend resolved one.
+        state: X11 modifier mask at the time of the event. Used on the server
+            only; it is not sent over the protocol.
+
+    Example:
+        >>> KeyEvent(eventType=EventType.KEY_PRESS, keycode=38).pressEvent_check()
+        True
+    """
+
+    eventType: EventType
     keycode: int
-    keysym: Optional[int] = None
-    state: Optional[int] = None  # X11 modifier state (server-side use only)
+    keysym: int | None = None
+    state: int | None = None
 
     def pressEvent_check(self) -> bool:
-        """
-        Check if this is a key press (vs release)
-        
-        Args:
-            None.
-        
+        """Report whether this is a key press rather than a release.
+
         Returns:
-            Result value.
+            True for ``KEY_PRESS``.
+
+        Example:
+            >>> KeyEvent(eventType=EventType.KEY_RELEASE, keycode=38).pressEvent_check()
+            False
         """
-        """Check if this is a key press (vs release)"""
-        return self.event_type == EventType.KEY_PRESS
+        return self.eventType == EventType.KEY_PRESS
 
 
 @dataclass(frozen=True)
 class ScreenTransition:
-    """Screen boundary crossing event"""
+    """The pointer reaching the edge of a screen.
+
+    Attributes:
+        direction: The edge that was reached.
+        position: Pixel position of the pointer when it reached the edge.
+
+    Example:
+        >>> ScreenTransition(direction=Direction.LEFT, position=Position(x=0, y=500))
+        ScreenTransition(direction=<Direction.LEFT: 'left'>, position=Position(x=0, y=500))
+    """
 
     direction: Direction
     position: Position

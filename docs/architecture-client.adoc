@@ -6,19 +6,15 @@ The client is the event application endpoint. It does not decide global context;
 
 == 2. Module Structure
 
-The client path is intentionally narrower than the server path, but it now
-follows the same separation-of-concerns pattern used by the refactored server.
-
 [source,text]
 ----
-client/main.py
-  -> client.runtime (compatibility exports only)
-  -> client.client_cli (argument/address policy)
-  -> client.client_logging (logging policy)
-  -> client.client_runtime_coordinator (session lifecycle + loop orchestration)
-  -> client.client_dispatch (message-to-injection policy)
-  -> client.network (transport)
-  -> backend adapter (x11 or wayland)
+client/main.py        stand-alone client entry point
+  -> client/cli.py        command line and host:port parsing
+  -> client/runtime.py    startup sequence and the receive/inject loop
+       -> client/bootstrap.py   config loading and backend preparation
+       -> client/dispatch.py    protocol message -> injected event
+       -> client/network.py     TCP transport, reconnect, framing
+       -> backend adapter (x11 or wayland)
 
 shared dependencies:
   - protocol/message.py

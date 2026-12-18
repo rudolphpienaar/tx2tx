@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import pytest
+
+pytest.importorskip("evdev")
+
 from tx2tx.wayland.device_components import GrabRefCounter
 
 
@@ -9,8 +15,7 @@ class _FakeRegistry:
     """Fake device registry for GrabRefCounter tests."""
 
     def pathForFd_get(self, _fd: int) -> str:
-        """
-        Return stable fake path.
+        """Return stable fake path.
 
         Args:
             _fd: Device file descriptor.
@@ -22,58 +27,65 @@ class _FakeRegistry:
 
 
 class _FakeDevice:
-    """Fake input device with controllable grab/ungrab behavior."""
+    """Fake input device with controllable grab/ungrab behavior.
+
+    ``grab`` and ``ungrab`` carry evdev's own method names, so they are
+    attributes bound to recorders rather than methods defined here.
+    """
 
     def __init__(self, fd: int) -> None:
-        """
-        Initialize fake device.
+        """Initialize fake device.
 
         Args:
             fd: Fake file descriptor.
         """
         self.fd: int = fd
-        self.grab_calls: int = 0
-        self.ungrab_calls: int = 0
-        self.ungrab_should_fail: bool = False
+        self.grabCalls: int = 0
+        self.ungrabCalls: int = 0
+        self.ungrabShouldFail: bool = False
+        self.grab: Callable[[], None] = self._grab_record
+        self.ungrab: Callable[[], None] = self._ungrab_record
 
-    def grab(self) -> None:
+    def _grab_record(self) -> None:
         """Record grab call."""
-        self.grab_calls += 1
+        self.grabCalls += 1
 
-    def ungrab(self) -> None:
-        """
-        Record ungrab call or raise when configured.
+    def _ungrab_record(self) -> None:
+        """Record ungrab call or raise when configured.
 
         Raises:
             RuntimeError: When configured to fail.
         """
-        self.ungrab_calls += 1
-        if self.ungrab_should_fail:
+        self.ungrabCalls += 1
+        if self.ungrabShouldFail:
             raise RuntimeError("simulated ungrab failure")
 
 
 class TestGrabRefCounter:
-    """Tests for refcounted grab/ungrab lifecycle handling."""
+    """Tests for refcounted grab/ungrab lifecycle handling.
+
+    Example:
+        pytest tests/unit/test_wayland_device_components.py
+    """
 
     def test_ungrab_failure_clears_stale_refcount(self) -> None:
-        """
-        Ungrab failure should clear local refcount for recovery.
+        """Ungrab failure should clear local refcount for recovery.
 
         After a failed ungrab, next grab must attempt a real kernel grab
-        instead of returning `already_grabbed` from stale userspace state.
+        instead of returning `alreadyGrabbed` from stale userspace state.
         """
-        ref_counter = GrabRefCounter(_FakeRegistry())
+        refCounter = GrabRefCounter(_FakeRegistry())
         device = _FakeDevice(fd=10)
 
-        first_grab_status, _ = ref_counter.grab_apply(device)
-        assert first_grab_status == "grabbed"
-        assert device.grab_calls == 1
+        firstGrabStatus, _ = refCounter.grab_apply(device)
+        assert firstGrabStatus == "grabbed"
+        assert device.grabCalls == 1
 
-        device.ungrab_should_fail = True
-        ungrab_status, _ = ref_counter.ungrab_apply(device)
-        assert ungrab_status == "failed"
+        device.ungrabShouldFail = True
+        ungrabStatus, _ = refCounter.ungrab_apply(device)
+        assert ungrabStatus == "failed"
 
-        device.ungrab_should_fail = False
-        second_grab_status, _ = ref_counter.grab_apply(device)
-        assert second_grab_status == "grabbed"
-        assert device.grab_calls == 2
+        device.ungrabShouldFail = False
+        secondGrabStatus, _ = refCounter.grab_apply(device)
+        assert secondGrabStatus == "grabbed"
+        assert device.grabCalls == 2

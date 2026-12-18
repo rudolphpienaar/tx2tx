@@ -1,342 +1,414 @@
-"""TCP server for tx2tx event broadcasting"""
+"""TCP side of the server: the listener and its connected clients.
+
+Clients connect over TCP and exchange newline-delimited JSON messages with
+the server. Nothing here blocks: the listener and every client socket are
+polled with a zero timeout, so the server loop can call in on every tick.
+
+Key components:
+    - ClientConnection: one connected client and its receive buffer.
+    - ServerNetwork: the listening socket and the list of clients.
+    - MessageHandler: signature of the callback given received messages.
+
+Typical usage:
+    network = ServerNetwork(host="0.0.0.0", port=24800, maxClients=2)
+    network.server_start()
+    network.connections_accept()
+    network.clientData_receive(message_handle)
+    network.messageToClient_send("tablet", message)
+    network.server_stop()
+
+Dependencies:
+    Standard library sockets and ``tx2tx.protocol.message``. Messages are
+    UTF-8 JSON, one per line. Connections are neither authenticated nor
+    encrypted.
+"""
+
+from __future__ import annotations
 
 import logging
 import select
 import socket
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 from tx2tx.protocol.message import Message, MessageBuilder
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
-# Maximum buffer size to prevent memory exhaustion (1MB)
-MAX_BUFFER_SIZE = 1024 * 1024
+MAX_BUFFER_SIZE: int = 1024 * 1024
+RECEIVE_CHUNK_BYTES: int = 4096
+MESSAGE_DELIMITER: str = "\n"
+MESSAGE_ENCODING: str = "utf-8"
+
+ClientAddress = tuple[str, int]
 
 
 class ClientConnection:
-    """Represents a connected client"""
+    """One connected client.
 
-    def __init__(self, client_socket: socket.socket, address: tuple[str, int]) -> None:
-        """
-        Initialize client connection
-        
+    Attributes:
+        socket: The client's non-blocking TCP socket.
+        address: Remote ``(host, port)``.
+        buffer: Received text not yet ending in a complete message.
+        screenWidth: Client's screen width in pixels, once its hello says.
+        screenHeight: Client's screen height in pixels, once its hello says.
+        name: Lower-case client name, once its hello says; input is routed
+            by this.
+
+    Example:
+        >>> from unittest.mock import Mock
+        >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+        >>> (client.name, client.buffer)
+        (None, '')
+    """
+
+    def __init__(self, clientSocket: socket.socket, address: ClientAddress) -> None:
+        """Wrap an accepted socket.
+
         Args:
-            client_socket: client_socket value.
-            address: address value.
-        
-        Returns:
-            Result value.
+            clientSocket: Accepted, non-blocking client socket.
+            address: Remote ``(host, port)``.
         """
-        self.socket: socket.socket = client_socket
-        self.address: tuple[str, int] = address
+        self.socket: socket.socket = clientSocket
+        self.address: ClientAddress = address
         self.buffer: str = ""
-        self.screen_width: int | None = None
-        self.screen_height: int | None = None
+        self.screenWidth: int | None = None
+        self.screenHeight: int | None = None
         self.name: str | None = None
 
     def message_send(self, message: Message) -> None:
-        """
-        Send message to client
-        
-        Args:
-            message: message value.
-        
-        Returns:
-            None.
-        """
-        data = message.json_serialize() + "\n"
-        self.socket.sendall(data.encode("utf-8"))
-        # Removed debug log - too noisy
+        """Send one message to the client.
 
-    def data_receive(self) -> List[Message]:
-        """
-        Receive data from client and parse into messages
-        
         Args:
-            None.
-        
+            message: Message to serialize and send, followed by a newline.
+
+        Raises:
+            OSError: If the socket cannot take the data.
+
+        Example:
+            >>> from unittest.mock import Mock
+            >>> from tx2tx.protocol.message import MessageType
+            >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+            >>> client.message_send(Message(MessageType.KEEPALIVE, {}))
+            >>> client.socket.sendall.call_count
+            1
+        """
+        data: str = message.json_serialize() + MESSAGE_DELIMITER
+        self.socket.sendall(data.encode(MESSAGE_ENCODING))
+
+    def data_receive(self) -> list[Message]:
+        """Read what the client has sent and return the complete messages.
+
+        Call only when the socket is readable. A partial trailing message
+        stays in the buffer for the next call; a line that is not a valid
+        message is logged and dropped.
+
         Returns:
-            Result value.
+            Complete messages received, in order; possibly none.
+
+        Raises:
+            ConnectionError: If the client closed the connection, the socket
+                failed, the data is not UTF-8, or the buffer would exceed
+                ``MAX_BUFFER_SIZE``.
+
+        Example:
+            >>> from unittest.mock import Mock
+            >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+            >>> client.socket.recv.return_value = b'{"type": "keepalive", "pay'
+            >>> client.data_receive()
+            []
+            >>> client.buffer
+            '{"type": "keepalive", "pay'
         """
         try:
-            data = self.socket.recv(4096)
+            data: bytes = self.socket.recv(RECEIVE_CHUNK_BYTES)
             if not data:
                 raise ConnectionError("Connection closed by client")
 
-            decoded = data.decode("utf-8")
-
-            # Check buffer size to prevent memory exhaustion
+            decoded: str = data.decode(MESSAGE_ENCODING)
             if len(self.buffer) + len(decoded) > MAX_BUFFER_SIZE:
                 logger.error(
-                    f"Buffer overflow from {self.address}: buffer size would exceed {MAX_BUFFER_SIZE} bytes"
+                    "Buffer overflow from %s: buffer size would exceed %s bytes",
+                    self.address,
+                    MAX_BUFFER_SIZE,
                 )
                 raise ConnectionError("Buffer size limit exceeded")
-
             self.buffer += decoded
+            return self._bufferedMessages_parse()
+        except (OSError, UnicodeDecodeError) as error:
+            raise ConnectionError(f"Socket error: {error}") from error
 
-            # Parse complete messages (newline-delimited)
-            messages: List[Message] = []
-            while "\n" in self.buffer:
-                line, self.buffer = self.buffer.split("\n", 1)
-                if line.strip():
-                    try:
-                        msg = Message.json_deserialize(line)
-                        messages.append(msg)
-                        # Removed debug log - too noisy
-                    except Exception as e:
-                        logger.error(f"Failed to parse message from {self.address}: {e}")
+    def _bufferedMessages_parse(self) -> list[Message]:
+        """Take every complete line out of the buffer and parse it.
 
-            return messages
-
-        except (socket.error, UnicodeDecodeError) as e:
-            raise ConnectionError(f"Socket error: {e}")
+        Returns:
+            Messages parsed from the complete lines, in order.
+        """
+        messages: list[Message] = []
+        while MESSAGE_DELIMITER in self.buffer:
+            line, self.buffer = self.buffer.split(MESSAGE_DELIMITER, 1)
+            if not line.strip():
+                continue
+            try:
+                messages.append(Message.json_deserialize(line))
+            except Exception as error:
+                logger.error("Failed to parse message from %s: %s", self.address, error)
+        return messages
 
     def connection_close(self) -> None:
+        """Close the client's socket. A failure to close is logged.
+
+        Example:
+            >>> from unittest.mock import Mock
+            >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+            >>> client.connection_close()
+            >>> client.socket.close.call_count
+            1
         """
-        Close connection to client
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Close connection to client"""
         try:
             self.socket.close()
-        except Exception as e:
-            logger.error(f"Error closing connection to {self.address}: {e}")
+        except Exception as error:
+            logger.error("Error closing connection to %s: %s", self.address, error)
+
+
+MessageHandler = Callable[[ClientConnection, Message], None]
 
 
 class ServerNetwork:
-    """TCP server for accepting and managing client connections"""
+    """The server's listening socket and its connected clients.
 
-    def __init__(self, host: str, port: int, max_clients: int = 1) -> None:
-        """
-        Initialize server network
-        
+    Attributes:
+        host: Address the listener binds to.
+        port: TCP port the listener binds to.
+        maxClients: Most clients connected at once; further connections are
+            refused.
+        serverSocket: The listening socket, or None while stopped.
+        clients: Connected clients, oldest first.
+        isRunning: True from ``server_start`` until ``server_stop`` or until
+            something clears it to end the server loop.
+
+    Example:
+        >>> network = ServerNetwork(host="127.0.0.1", port=0, maxClients=2)
+        >>> (network.isRunning, network.clients_count())
+        (False, 0)
+    """
+
+    def __init__(self, host: str, port: int, maxClients: int = 1) -> None:
+        """Describe a listener; nothing is opened until ``server_start``.
+
         Args:
-            host: host value.
-            port: port value.
-            max_clients: max_clients value.
-        
-        Returns:
-            Result value.
+            host: Address to bind to.
+            port: TCP port to bind to.
+            maxClients: Most clients connected at once.
         """
         self.host: str = host
         self.port: int = port
-        self.max_clients: int = max_clients
-        self.server_socket: Optional[socket.socket] = None
-        self.clients: List[ClientConnection] = []
-        self.is_running: bool = False
+        self.maxClients: int = maxClients
+        self.serverSocket: socket.socket | None = None
+        self.clients: list[ClientConnection] = []
+        self.isRunning: bool = False
 
     def server_start(self) -> None:
-        """
-        Start TCP server and begin listening for connections
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.server_socket.bind((self.host, self.port))
-        self.server_socket.listen(self.max_clients)
-        self.server_socket.setblocking(False)
-        self.is_running = True
+        """Open the listening socket and start accepting connections.
 
-        logger.info(f"Server listening on {self.host}:{self.port}")
+        Raises:
+            OSError: If the address cannot be bound.
+
+        Example:
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> network.server_start()
+            >>> network.isRunning
+            True
+            >>> network.server_stop()
+        """
+        self.serverSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.serverSocket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.serverSocket.bind((self.host, self.port))
+        self.serverSocket.listen(self.maxClients)
+        self.serverSocket.setblocking(False)
+        self.isRunning = True
+
+        logger.info("Server listening on %s:%s", self.host, self.port)
 
     def server_stop(self) -> None:
-        """
-        Stop server and close all connections
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Stop server and close all connections"""
-        self.is_running = False
+        """Disconnect every client and close the listening socket.
 
-        # Close all client connections
+        Safe to call when already stopped.
+
+        Example:
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> network.server_stop()
+            >>> network.isRunning
+            False
+        """
+        self.isRunning = False
+
         for client in self.clients[:]:
             self.client_disconnect(client)
 
-        # Close server socket
-        if self.server_socket:
+        if self.serverSocket:
             try:
-                self.server_socket.close()
-            except Exception as e:
-                logger.error(f"Error closing server socket: {e}")
+                self.serverSocket.close()
+            except Exception as error:
+                logger.error("Error closing server socket: %s", error)
             finally:
-                self.server_socket = None
+                self.serverSocket = None
 
         logger.info("Server stopped")
 
     def connections_accept(self) -> None:
+        """Accept one pending connection, if there is one, and greet it.
+
+        A connection beyond ``maxClients`` is closed at once. Errors are
+        logged, not raised.
+
+        Example:
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> network.connections_accept()
+            >>> network.clients_count()
+            0
         """
-        Accept pending client connections (non-blocking)
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Accept pending client connections (non-blocking)"""
-        if not self.server_socket:
+        if not self.serverSocket:
             return
 
-        # Use select to check if there's a pending connection
-        readable, _, _ = select.select([self.server_socket], [], [], 0)
+        readable, _, _ = select.select([self.serverSocket], [], [], 0)
         if not readable:
             return
 
         try:
-            client_socket, address = self.server_socket.accept()
-            client_socket.setblocking(False)
+            clientSocket, address = self.serverSocket.accept()
+            clientSocket.setblocking(False)
 
-            # Check if we've reached max clients
-            if len(self.clients) >= self.max_clients:
-                logger.warning(f"Max clients reached, rejecting {address}")
-                client_socket.close()
+            if len(self.clients) >= self.maxClients:
+                logger.warning("Max clients reached, rejecting %s", address)
+                clientSocket.close()
                 return
 
-            client = ClientConnection(client_socket, address)
+            client: ClientConnection = ClientConnection(clientSocket, address)
             self.clients.append(client)
+            client.message_send(MessageBuilder.helloMessage_create())
 
-            # Send hello message
-            hello_msg = MessageBuilder.helloMessage_create()
-            client.message_send(hello_msg)
-
-            logger.info(f"Client connected: {address}")
-
-        except Exception as e:
-            logger.error(f"Error accepting connection: {e}")
+            logger.info("Client connected: %s", address)
+        except Exception as error:
+            logger.error("Error accepting connection: %s", error)
 
     def client_disconnect(self, client: ClientConnection) -> None:
-        """
-        Disconnect a client
-        
+        """Close a client's connection and forget it.
+
         Args:
-            client: client value.
-        
-        Returns:
-            Result value.
+            client: Client to drop; ignored if it is not connected.
+
+        Example:
+            >>> from unittest.mock import Mock
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+            >>> network.clients.append(client)
+            >>> network.client_disconnect(client)
+            >>> network.clients_count()
+            0
         """
         if client in self.clients:
             self.clients.remove(client)
             client.connection_close()
-            logger.info(f"Client disconnected: {client.address}")
+            logger.info("Client disconnected: %s", client.address)
 
-    def clientData_receive(
-        self, message_handler: Callable[[ClientConnection, Message], None]
-    ) -> None:
-        """
-        Receive data from all connected clients (non-blocking)
-        
+    def clientData_receive(self, messageHandler: MessageHandler) -> None:
+        """Hand every message that clients have sent to a handler.
+
+        A client whose connection fails, or whose message makes the handler
+        raise, is disconnected.
+
         Args:
-            message_handler: message_handler value.
-        
-        Returns:
-            Result value.
+            messageHandler: Called once per message with the client it came
+                from.
+
+        Example:
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> network.clientData_receive(lambda client, message: None)
         """
         for client in self.clients[:]:
-            # Check if client has data available
             try:
                 readable, _, _ = select.select([client.socket], [], [], 0)
                 if not readable:
                     continue
-
-                messages = client.data_receive()
-                for message in messages:
-                    message_handler(client, message)
-
-            except ConnectionError as e:
-                logger.warning(f"Client {client.address} connection error: {e}")
+                for message in client.data_receive():
+                    messageHandler(client, message)
+            except ConnectionError as error:
+                logger.warning("Client %s connection error: %s", client.address, error)
                 self.client_disconnect(client)
-            except Exception as e:
-                logger.error(f"Error receiving from {client.address}: {e}")
+            except Exception as error:
+                logger.error("Error receiving from %s: %s", client.address, error)
                 self.client_disconnect(client)
 
-    def messageToAll_broadcast(self, message: Message) -> None:
-        """
-        Broadcast message to all connected clients
-        
-        Args:
-            message: message value.
-        
-        Returns:
-            Result value.
-        """
-        for client in self.clients[:]:
-            try:
-                client.message_send(message)
-            except Exception as e:
-                logger.error(f"Error sending to {client.address}: {e}")
-                self.client_disconnect(client)
-
-    def messageToClient_send(self, client_name: str, message: Message) -> bool:
-        """
-        Send message to a specific client by name
-        
-        Args:
-            client_name: Name of client to send to
-            message: Message to send
-        
-        Returns:
-            True if sent, False if client not found
-        """
-        target_client: ClientConnection | None = self.clientByName_get(client_name)
-
-        if target_client:
-            try:
-                target_client.message_send(message)
-                return True
-            except Exception as e:
-                logger.error(f"Error sending to {target_client.address}: {e}")
-                self.client_disconnect(target_client)
-                return False
-        return False
-
-    def clientByName_get(self, client_name: str) -> ClientConnection | None:
-        """
-        Resolve a target client for a configured client name.
+    def messageToClient_send(self, clientName: str, message: Message) -> bool:
+        """Send a message to the client with a given name.
 
         Args:
-            client_name: Configured client name.
+            clientName: Lower-case client name.
+            message: Message to send.
 
         Returns:
-            Matching client connection or None.
+            True if the message was sent; False if no such client is
+            connected or the send failed, in which case the client has been
+            disconnected.
+
+        Example:
+            >>> from tx2tx.protocol.message import MessageType
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> network.messageToClient_send("tablet", Message(MessageType.KEEPALIVE, {}))
+            False
         """
-        matched_clients: list[ClientConnection] = [
-            client for client in self.clients if client.name == client_name
+        targetClient: ClientConnection | None = self.clientByName_get(clientName)
+        if targetClient is None:
+            return False
+        try:
+            targetClient.message_send(message)
+        except Exception as error:
+            logger.error("Error sending to %s: %s", targetClient.address, error)
+            self.client_disconnect(targetClient)
+            return False
+        return True
+
+    def clientByName_get(self, clientName: str) -> ClientConnection | None:
+        """Find the connected client with a given name.
+
+        Args:
+            clientName: Lower-case client name.
+
+        Returns:
+            The client, or None. If several connections hold the name, the
+            most recent one.
+
+        Example:
+            >>> from unittest.mock import Mock
+            >>> network = ServerNetwork(host="127.0.0.1", port=0)
+            >>> client = ClientConnection(Mock(), ("127.0.0.1", 40000))
+            >>> client.name = "tablet"
+            >>> network.clients.append(client)
+            >>> network.clientByName_get("tablet") is client
+            True
+        """
+        matchedClients: list[ClientConnection] = [
+            client for client in self.clients if client.name == clientName
         ]
-        if len(matched_clients) == 1:
-            return matched_clients[0]
-        if len(matched_clients) > 1:
-            selected_client: ClientConnection = matched_clients[-1]
+        if not matchedClients:
+            return None
+        selectedClient: ClientConnection = matchedClients[-1]
+        if len(matchedClients) > 1:
             logger.warning(
                 "Multiple clients matched '%s'; routing to most recent %s",
-                client_name,
-                selected_client.address,
+                clientName,
+                selectedClient.address,
             )
-            return selected_client
-
-        return None
+        return selectedClient
 
     def clients_count(self) -> int:
-        """
-        Get number of connected clients
-        
-        Args:
-            None.
-        
+        """Count the connected clients.
+
         Returns:
-            Result value.
+            Number of connected clients.
+
+        Example:
+            >>> ServerNetwork(host="127.0.0.1", port=0).clients_count()
+            0
         """
         return len(self.clients)

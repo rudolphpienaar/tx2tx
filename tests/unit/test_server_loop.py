@@ -1,0 +1,128 @@
+"""End-to-end test of the server loop over a real localhost socket."""
+
+from __future__ import annotations
+
+import json
+import socket
+from types import SimpleNamespace
+from typing import cast
+from unittest.mock import Mock
+
+from tx2tx.common.config import Config
+from tx2tx.common.types import Position, Screen, ScreenContext
+from tx2tx.input.pointer import PointerTracker
+from tx2tx.protocol.message import MessageBuilder
+from tx2tx.server.keys import JumpHotkeyRuntimeConfig, PanicKeyBinding
+from tx2tx.server.loop import loopTick_process
+from tx2tx.server.network import ServerNetwork
+from tx2tx.server.session import ServerSession
+
+SCREEN: Screen = Screen(width=1920, height=1080)
+MAX_TICKS: int = 200
+POLL_INTERVAL_MS: int = 5
+RECEIVE_BYTES: int = 65536
+
+
+def _session_create(display: Mock) -> ServerSession:
+    """Build a session with a mock display and a real network listener.
+
+    Args:
+        display: Mock display backend whose pointer position the test drives.
+
+    Returns:
+        A session listening on an ephemeral localhost port, with ``tablet``
+        configured to the west.
+    """
+    config = cast(
+        Config,
+        SimpleNamespace(
+            server=SimpleNamespace(velocityThreshold=50, pollIntervalMs=POLL_INTERVAL_MS)
+        ),
+    )
+    capturer = Mock()
+    capturer.inputEvents_read.return_value = ([], 0)
+    return ServerSession(
+        config=config,
+        displayManager=display,
+        inputCapturer=capturer,
+        pointerTracker=PointerTracker(displayManager=display, edgeThreshold=0),
+        screenGeometry=SCREEN,
+        network=ServerNetwork(host="127.0.0.1", port=0, maxClients=1),
+        contextToClient={ScreenContext.WEST: "tablet"},
+        panicKey=PanicKeyBinding(keysyms=frozenset({0xFF14}), modifierMask=0),
+        jumpHotkey=JumpHotkeyRuntimeConfig(enabled=False),
+    )
+
+
+def _ticks_run(session: ServerSession, untilContext: ScreenContext) -> None:
+    """Run loop ticks until the session reaches a context.
+
+    Args:
+        session: Session to drive.
+        untilContext: Context to wait for; the test fails if it is not
+            reached within ``MAX_TICKS`` ticks.
+
+    Raises:
+        AssertionError: If the context is not reached in time.
+    """
+    for _ in range(MAX_TICKS):
+        if session.state.context == untilContext:
+            return
+        loopTick_process(session)
+    raise AssertionError(f"context {untilContext} not reached")
+
+
+class TestServerLoop:
+    """The loop hands control to a client at the edge and takes it back.
+
+    Example:
+        pytest tests/unit/test_server_loop.py::TestServerLoop
+    """
+
+    def test_edgeCrossing_entersRemote_andBoundaryReturns(self) -> None:
+        """West edge enters WEST; the east edge returns to CENTER."""
+        display = Mock()
+        display.pointerPosition_get.return_value = Position(x=900, y=500)
+        session: ServerSession = _session_create(display)
+        session.network.server_start()
+        serverSocket = session.network.serverSocket
+        assert serverSocket is not None
+        client = socket.create_connection(serverSocket.getsockname())
+        try:
+            hello = MessageBuilder.helloMessage_create(
+                screenWidth=1280, screenHeight=800, clientName="Tablet"
+            )
+            client.sendall((hello.json_serialize() + "\n").encode())
+            for _ in range(MAX_TICKS):
+                loopTick_process(session)
+                if session.network.clientByName_get("tablet") is not None:
+                    break
+            assert session.network.clientByName_get("tablet") is not None
+
+            display.pointerPosition_get.return_value = Position(x=0, y=500)
+            _ticks_run(session, ScreenContext.WEST)
+            display.cursorPosition_set.assert_called_with(Position(x=1890, y=500))
+            display.keyboard_grab.assert_called_once()
+            display.cursor_hide.assert_called_once()
+
+            display.pointerPosition_get.return_value = Position(x=1000, y=400)
+            loopTick_process(session)
+            session.state.lastRemoteSwitchTime = 0.0
+            display.pointerPosition_get.return_value = Position(x=1500, y=400)
+            loopTick_process(session)
+            display.pointerPosition_get.return_value = Position(x=1919, y=400)
+            _ticks_run(session, ScreenContext.CENTER)
+            display.keyboard_ungrab.assert_called()
+            display.cursor_show.assert_called()
+            display.cursorPosition_set.assert_called_with(Position(x=30, y=400))
+
+            client.settimeout(1.0)
+            lines = client.recv(RECEIVE_BYTES).decode().strip().split("\n")
+            received = [json.loads(line) for line in lines]
+            assert received[0]["msg_type"] == "hello"
+            moves = [m for m in received if m["msg_type"] == "mouse_event"]
+            assert moves[0]["payload"]["norm_x"] == 1000 / 1920
+            assert moves[-1]["payload"]["norm_x"] == -1.0
+        finally:
+            client.close()
+            session.network.server_stop()
