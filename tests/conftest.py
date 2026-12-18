@@ -29,10 +29,10 @@ def sample_config() -> Config:
     Returns:
         Config object with test values
     """
-    config_path = Path(__file__).parent.parent / "config.yml"
-    if not config_path.exists():
+    configPath = Path(__file__).parent.parent / "config.yml"
+    if not configPath.exists():
         pytest.skip("config.yml not found - required for this test")
-    return ConfigLoader.config_load(config_path)
+    return ConfigLoader.config_load(configPath)
 
 
 @pytest.fixture

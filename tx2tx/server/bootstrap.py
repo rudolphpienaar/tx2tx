@@ -26,10 +26,10 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
     Returns:
         Loaded config.
     """
-    config_path: Path | None = Path(args.config) if args.config else None
+    configPath: Path | None = Path(args.config) if args.config else None
     try:
         config: Config = ConfigLoader.configWithOverrides_load(
-            file_path=config_path,
+            filePath=configPath,
             name=args.name,
             host=args.host,
             port=args.port,
@@ -48,16 +48,16 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
     return config
 
 
-def loggingWithConfig_setup(args: argparse.Namespace, config: Config, logging_setup_func) -> None:
+def loggingWithConfig_setup(args: argparse.Namespace, config: Config, loggingSetupFunc) -> None:
     """Setup logging from config and CLI override.
 
     Args:
         args: Parsed server args.
         config: Loaded config.
-        logging_setup_func: Logging setup callback.
+        loggingSetupFunc: Logging setup callback.
     """
-    log_level: str = getattr(args, "log_level", None) or config.logging.level
-    logging_setup_func(log_level, config.logging.format, config.logging.file)
+    logLevel: str = getattr(args, "log_level", None) or config.logging.level
+    loggingSetupFunc(logLevel, config.logging.format, config.logging.file)
 
 
 def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBackendOptions:
@@ -71,103 +71,101 @@ def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBa
         Typed backend options.
     """
     x11native: bool = bool(getattr(args, "x11native", False))
-    overlay_enabled: bool
+    overlayEnabled: bool
     if x11native:
-        overlay_enabled = False
+        overlayEnabled = False
         logger.info("Native X11 mode enabled (--x11native)")
     else:
-        overlay_arg: bool | None = getattr(args, "overlay_enabled", None)
-        overlay_enabled = (
-            config.server.overlay_enabled if overlay_arg is None else bool(overlay_arg)
-        )
-        if overlay_enabled:
+        overlayArg: bool | None = getattr(args, "overlay_enabled", None)
+        overlayEnabled = config.server.overlayEnabled if overlayArg is None else bool(overlayArg)
+        if overlayEnabled:
             logger.info("Overlay window enabled (Crostini mode)")
 
-    backend_name: str = getattr(args, "backend", None) or config.backend.name or "x11"
-    if backend_name.lower() not in {"x11", "wayland"}:
-        logger.error(f"Unsupported backend '{backend_name}'. Supported: x11, wayland.")
+    backendName: str = getattr(args, "backend", None) or config.backend.name or "x11"
+    if backendName.lower() not in {"x11", "wayland"}:
+        logger.error(f"Unsupported backend '{backendName}'. Supported: x11, wayland.")
         sys.exit(1)
-    logger.info(f"Backend: {backend_name}")
+    logger.info(f"Backend: {backendName}")
 
-    wayland_helper: str | None = (
-        getattr(args, "wayland_helper", None) or config.backend.wayland.helper_command
+    waylandHelper: str | None = (
+        getattr(args, "wayland_helper", None) or config.backend.wayland.helperCommand
     )
-    if backend_name.lower() == "wayland" and not wayland_helper:
+    if backendName.lower() == "wayland" and not waylandHelper:
         logger.error(
             "Wayland backend requires a helper command. "
             "Provide --wayland-helper or set backend.wayland.helper_command in config."
         )
         sys.exit(1)
-    wayland_screen_width: int | None = (
-        getattr(args, "wayland_screen_width", None) or config.backend.wayland.screen_width
+    waylandScreenWidth: int | None = (
+        getattr(args, "wayland_screen_width", None) or config.backend.wayland.screenWidth
     )
-    wayland_screen_height: int | None = (
-        getattr(args, "wayland_screen_height", None) or config.backend.wayland.screen_height
+    waylandScreenHeight: int | None = (
+        getattr(args, "wayland_screen_height", None) or config.backend.wayland.screenHeight
     )
-    wayland_calibrate: bool = bool(
+    waylandCalibrate: bool = bool(
         getattr(args, "wayland_calibrate", False) or config.backend.wayland.calibrate
     )
-    wayland_pointer_provider: str = (
+    waylandPointerProvider: str = (
         getattr(args, "wayland_pointer_provider", None)
-        or config.backend.wayland.pointer_provider
+        or config.backend.wayland.pointerProvider
         or "helper"
     ).lower()
-    wayland_gnome_bridge_socket: str | None = (
+    waylandGnomeBridgeSocket: str | None = (
         getattr(args, "wayland_gnome_bridge_socket", None)
-        or config.backend.wayland.gnome_bridge_socket
+        or config.backend.wayland.gnomeBridgeSocket
     )
-    if wayland_pointer_provider not in {"helper", "gnome", "gnome_bridge"}:
+    if waylandPointerProvider not in {"helper", "gnome", "gnome_bridge"}:
         logger.error(
             "Unsupported Wayland pointer provider '%s'. Supported: helper, gnome, gnome_bridge.",
-            wayland_pointer_provider,
+            waylandPointerProvider,
         )
         sys.exit(1)
-    if wayland_pointer_provider == "gnome_bridge" and not wayland_gnome_bridge_socket:
+    if waylandPointerProvider == "gnome_bridge" and not waylandGnomeBridgeSocket:
         logger.error(
             "Wayland gnome_bridge pointer provider requires --wayland-gnome-bridge-socket "
             "or backend.wayland.gnome_bridge_socket in config."
         )
         sys.exit(1)
-    if backend_name.lower() == "wayland":
-        logger.info("Wayland pointer provider: %s", wayland_pointer_provider)
-        if wayland_pointer_provider == "gnome_bridge":
-            logger.info("Wayland GNOME bridge socket: %s", wayland_gnome_bridge_socket)
+    if backendName.lower() == "wayland":
+        logger.info("Wayland pointer provider: %s", waylandPointerProvider)
+        if waylandPointerProvider == "gnome_bridge":
+            logger.info("Wayland GNOME bridge socket: %s", waylandGnomeBridgeSocket)
 
     return ServerBackendOptions(
-        backend_name=backend_name,
-        overlay_enabled=overlay_enabled,
+        backendName=backendName,
+        overlayEnabled=overlayEnabled,
         x11native=x11native,
-        wayland_helper=wayland_helper,
-        wayland_screen_width=wayland_screen_width,
-        wayland_screen_height=wayland_screen_height,
-        wayland_calibrate=wayland_calibrate,
-        wayland_pointer_provider=wayland_pointer_provider,
-        wayland_gnome_bridge_socket=wayland_gnome_bridge_socket,
+        waylandHelper=waylandHelper,
+        waylandScreenWidth=waylandScreenWidth,
+        waylandScreenHeight=waylandScreenHeight,
+        waylandCalibrate=waylandCalibrate,
+        waylandPointerProvider=waylandPointerProvider,
+        waylandGnomeBridgeSocket=waylandGnomeBridgeSocket,
     )
 
 
 def serverBackendComponents_create(
-    config: Config, backend_options: ServerBackendOptions
+    config: Config, backendOptions: ServerBackendOptions
 ) -> tuple[DisplayBackend, InputCapturer]:
     """Create server backend display and input components.
 
     Args:
         config: Loaded config.
-        backend_options: Resolved backend options.
+        backendOptions: Resolved backend options.
 
     Returns:
         Display backend and input capturer.
     """
     return serverBackend_create(
-        backend_name=backend_options.backend_name,
-        display_name=config.server.display,
-        overlay_enabled=backend_options.overlay_enabled,
-        x11native=backend_options.x11native,
-        wayland_helper=backend_options.wayland_helper,
-        wayland_screen_width=backend_options.wayland_screen_width,
-        wayland_screen_height=backend_options.wayland_screen_height,
-        wayland_pointer_provider=backend_options.wayland_pointer_provider,
-        wayland_gnome_bridge_socket=backend_options.wayland_gnome_bridge_socket,
+        backendName=backendOptions.backendName,
+        displayName=config.server.display,
+        overlayEnabled=backendOptions.overlayEnabled,
+        x11native=backendOptions.x11native,
+        waylandHelper=backendOptions.waylandHelper,
+        waylandScreenWidth=backendOptions.waylandScreenWidth,
+        waylandScreenHeight=backendOptions.waylandScreenHeight,
+        waylandPointerProvider=backendOptions.waylandPointerProvider,
+        waylandGnomeBridgeSocket=backendOptions.waylandGnomeBridgeSocket,
     )
 
 
@@ -180,14 +178,14 @@ def contextToClientMap_build(config: Config) -> dict[ScreenContext, str]:
     Returns:
         Context-to-client name map.
     """
-    context_to_client: dict[ScreenContext, str] = {}
+    contextToClient: dict[ScreenContext, str] = {}
     if config.clients:
-        for client_cfg in config.clients:
+        for clientCfg in config.clients:
             try:
-                context: ScreenContext = ScreenContext(client_cfg.position.lower())
-                context_to_client[context] = client_cfg.name.lower()
+                context: ScreenContext = ScreenContext(clientCfg.position.lower())
+                contextToClient[context] = clientCfg.name.lower()
             except ValueError:
                 logger.warning(
-                    f"Invalid position '{client_cfg.position}' for client {client_cfg.name}"
+                    f"Invalid position '{clientCfg.position}' for client {clientCfg.name}"
                 )
-    return context_to_client
+    return contextToClient

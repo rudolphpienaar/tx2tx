@@ -22,54 +22,54 @@ try:
     XFIXES_AVAILABLE = True
 
     # Persistent Display connection for XFixes (hide and show must use same connection)
-    _xfixes_display_ptr = None
-    _xfixes_root_window = None
+    _xfixesDisplayPtr = None
+    _xfixesRootWindow = None
 except OSError as e:
     logger.warning(f"Failed to load native XFixes library: {e}")
     libX11 = None
     libXfixes = None
     XFIXES_AVAILABLE = False
-    _xfixes_display_ptr = None
-    _xfixes_root_window = None
+    _xfixesDisplayPtr = None
+    _xfixesRootWindow = None
 
 
-def xfixes_hide_cursor_native(display: Display, window_id: int) -> bool:
+def xfixes_hide_cursor_native(display: Display, windowId: int) -> bool:
     """Hide cursor using native XFixes library via ctypes.
 
     Uses a persistent Display connection so hide/show work correctly.
 
     Args:
         display: Python-xlib Display object
-        window_id: X11 Window ID (unused - we get root from ctypes Display)
+        windowId: X11 Window ID (unused - we get root from ctypes Display)
 
     Returns:
         True if successful, False otherwise
     """
-    global _xfixes_display_ptr, _xfixes_root_window
+    global _xfixesDisplayPtr, _xfixesRootWindow
 
     if not XFIXES_AVAILABLE:
         return False
 
     try:
         # Open persistent display connection if not already open
-        if _xfixes_display_ptr is None:
-            display_name = display.get_display_name()
+        if _xfixesDisplayPtr is None:
+            displayName = display.get_display_name()
             libX11.XOpenDisplay.restype = ctypes.c_void_p
-            _xfixes_display_ptr = libX11.XOpenDisplay(display_name.encode())
+            _xfixesDisplayPtr = libX11.XOpenDisplay(displayName.encode())
 
-            if not _xfixes_display_ptr:
+            if not _xfixesDisplayPtr:
                 logger.warning("Failed to open display for XFixes")
                 return False
 
             # Get root window once
             libX11.XDefaultRootWindow.restype = ctypes.c_ulong
-            _xfixes_root_window = libX11.XDefaultRootWindow(ctypes.c_void_p(_xfixes_display_ptr))
+            _xfixesRootWindow = libX11.XDefaultRootWindow(ctypes.c_void_p(_xfixesDisplayPtr))
 
         # Call XFixesHideCursor(Display *dpy, Window window)
         libXfixes.XFixesHideCursor(
-            ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window)
+            ctypes.c_void_p(_xfixesDisplayPtr), ctypes.c_ulong(_xfixesRootWindow)
         )
-        libX11.XFlush(ctypes.c_void_p(_xfixes_display_ptr))
+        libX11.XFlush(ctypes.c_void_p(_xfixesDisplayPtr))
 
         return True
     except Exception as e:
@@ -77,29 +77,29 @@ def xfixes_hide_cursor_native(display: Display, window_id: int) -> bool:
         return False
 
 
-def xfixes_show_cursor_native(display: Display, window_id: int) -> bool:
+def xfixes_show_cursor_native(display: Display, windowId: int) -> bool:
     """Show cursor using native XFixes library via ctypes.
 
     Uses the same persistent Display connection as hide.
 
     Args:
         display: Python-xlib Display object
-        window_id: X11 Window ID (unused - we get root from ctypes Display)
+        windowId: X11 Window ID (unused - we get root from ctypes Display)
 
     Returns:
         True if successful, False otherwise
     """
-    global _xfixes_display_ptr, _xfixes_root_window
+    global _xfixesDisplayPtr, _xfixesRootWindow
 
-    if not XFIXES_AVAILABLE or _xfixes_display_ptr is None:
+    if not XFIXES_AVAILABLE or _xfixesDisplayPtr is None:
         return False
 
     try:
         # Call XFixesShowCursor(Display *dpy, Window window)
         libXfixes.XFixesShowCursor(
-            ctypes.c_void_p(_xfixes_display_ptr), ctypes.c_ulong(_xfixes_root_window)
+            ctypes.c_void_p(_xfixesDisplayPtr), ctypes.c_ulong(_xfixesRootWindow)
         )
-        libX11.XFlush(ctypes.c_void_p(_xfixes_display_ptr))
+        libX11.XFlush(ctypes.c_void_p(_xfixesDisplayPtr))
 
         return True
     except Exception as e:
@@ -117,15 +117,15 @@ def is_native_x11() -> bool:
         Result value.
     """
     # Check session type environment variable
-    session_type = os.environ.get("XDG_SESSION_TYPE", "").lower()
-    if session_type == "x11":
+    sessionType = os.environ.get("XDG_SESSION_TYPE", "").lower()
+    if sessionType == "x11":
         return True
-    elif session_type == "wayland":
+    elif sessionType == "wayland":
         return False
 
     # Check for Crostini/sommelier compositor (Wayland-based)
-    wayland_display = os.environ.get("WAYLAND_DISPLAY", "")
-    if "wayland" in wayland_display.lower() or "sommelier" in wayland_display.lower():
+    waylandDisplay = os.environ.get("WAYLAND_DISPLAY", "")
+    if "wayland" in waylandDisplay.lower() or "sommelier" in waylandDisplay.lower():
         return False
 
     # Check for termux environment (Android X11)
@@ -152,28 +152,28 @@ class DisplayManager:
 
     def __init__(
         self,
-        display_name: str | None = None,
-        overlay_enabled: bool = False,
+        displayName: str | None = None,
+        overlayEnabled: bool = False,
         x11native: bool = False,
     ) -> None:
         """Initialize display manager
 
         Args:
-            display_name: display_name value.
-            overlay_enabled: overlay_enabled value.
+            displayName: displayName value.
+            overlayEnabled: overlayEnabled value.
             x11native: x11native value.
 
         Returns:
             Result value.
         """
         self._display: Display | None = None
-        self._display_name: str | None = display_name
-        self._overlay_enabled: bool = overlay_enabled
+        self._displayName: str | None = displayName
+        self._overlayEnabled: bool = overlayEnabled
         self._x11native: bool = x11native
-        self._cursor_hidden: bool = False
-        self._blank_cursor: int | None = None
-        self._remote_cursor: int | None = None  # Gray X cursor for remote mode
-        self._cursor_overlay_window = None  # Fullscreen overlay for cursor display
+        self._cursorHidden: bool = False
+        self._blankCursor: int | None = None
+        self._remoteCursor: int | None = None  # Gray X cursor for remote mode
+        self._cursorOverlayWindow = None  # Fullscreen overlay for cursor display
 
     def connection_establish(self) -> None:
         """Establish connection to X11 display
@@ -189,12 +189,12 @@ class DisplayManager:
         # PyPI's python-xlib hardcodes /tmp/.X11-unix/, but termux has it at $PREFIX/tmp/.X11-unix/
         if "PREFIX" in os.environ:
             try:
-                import socket as socket_module
+                import socket as socketModule
 
                 from Xlib.support import unix_connect
 
                 # Patch get_socket to use termux path
-                original_get_socket = unix_connect.get_socket
+                originalGetSocket = unix_connect.get_socket
 
                 def _termux_get_socket(
                     dname: str, protocol: object, host: object, dno: int
@@ -213,22 +213,20 @@ class DisplayManager:
                     """Termux-specific socket locator that checks PREFIX/tmp before /tmp"""
                     # For unix sockets, check termux location first
                     if protocol == "unix" or (not protocol and (not host or host == "unix")):
-                        termux_address = f"{os.environ['PREFIX']}/tmp/.X11-unix/X{dno}"
-                        if os.path.exists(termux_address):
+                        termuxAddress = f"{os.environ['PREFIX']}/tmp/.X11-unix/X{dno}"
+                        if os.path.exists(termuxAddress):
                             # Connect directly to termux socket
-                            s = socket_module.socket(
-                                socket_module.AF_UNIX, socket_module.SOCK_STREAM
-                            )
-                            s.connect(termux_address)
+                            s = socketModule.socket(socketModule.AF_UNIX, socketModule.SOCK_STREAM)
+                            s.connect(termuxAddress)
                             return s
                     # Fall back to original implementation
-                    return original_get_socket(dname, protocol, host, dno)
+                    return originalGetSocket(dname, protocol, host, dno)
 
                 unix_connect.get_socket = _termux_get_socket
             except (ImportError, AttributeError):
                 pass  # Not an issue if module structure is different
 
-        self._display = xdisplay.Display(self._display_name)
+        self._display = xdisplay.Display(self._displayName)
 
     def connection_close(self) -> None:
         """Close X11 display connection
@@ -286,13 +284,13 @@ class DisplayManager:
         self.connection_establish()
         return self
 
-    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+    def __exit__(self, excType: object, excVal: object, excTb: object) -> None:
         """Context manager exit
 
         Args:
-            exc_type: exc_type value.
-            exc_val: exc_val value.
-            exc_tb: exc_tb value.
+            excType: excType value.
+            excVal: excVal value.
+            excTb: excTb value.
 
         Returns:
             Result value.
@@ -340,10 +338,10 @@ class DisplayManager:
             self._display.sync()
 
         # 2. Sync Native libX11 connection (for XFixes)
-        global _xfixes_display_ptr
-        if _xfixes_display_ptr is not None and libX11 is not None:
+        global _xfixesDisplayPtr
+        if _xfixesDisplayPtr is not None and libX11 is not None:
             try:
-                libX11.XSync(ctypes.c_void_p(_xfixes_display_ptr), 0)
+                libX11.XSync(ctypes.c_void_p(_xfixesDisplayPtr), 0)
             except Exception:
                 pass
 
@@ -365,10 +363,10 @@ class DisplayManager:
         display.sync()
 
         # Verify position
-        pointer_data = root.query_pointer()
-        actual_x = pointer_data.root_x
-        actual_y = pointer_data.root_y
-        logger.debug(f"[X11] After warp: actual position = ({actual_x}, {actual_y})")
+        pointerData = root.query_pointer()
+        actualX = pointerData.root_x
+        actualY = pointerData.root_y
+        logger.debug(f"[X11] After warp: actual position = ({actualX}, {actualY})")
 
     def cursorPosition_setViaXTest(self, position: Position) -> None:
         """Move cursor using XTest fake_input (Crostini/Wayland workaround).
@@ -388,10 +386,10 @@ class DisplayManager:
         # Verify position
         screen = display.screen()
         root = screen.root
-        pointer_data = root.query_pointer()
-        actual_x = pointer_data.root_x
-        actual_y = pointer_data.root_y
-        logger.debug(f"[X11] After XTest move: actual position = ({actual_x}, {actual_y})")
+        pointerData = root.query_pointer()
+        actualX = pointerData.root_x
+        actualY = pointerData.root_y
+        logger.debug(f"[X11] After XTest move: actual position = ({actualX}, {actualY})")
 
     def _ensure_blank_cursor(self) -> int:
         """Create a blank cursor if one doesn't exist
@@ -403,8 +401,8 @@ class DisplayManager:
             Result value.
         """
         """Create a blank cursor if one doesn't exist"""
-        if self._blank_cursor is not None:
-            return self._blank_cursor
+        if self._blankCursor is not None:
+            return self._blankCursor
 
         display = self.display_get()
         screen = display.screen()
@@ -431,7 +429,7 @@ class DisplayManager:
             pixmap.free()
             gc.free()
 
-            self._blank_cursor = cursor
+            self._blankCursor = cursor
             return cursor
         except Exception as e:
             logger.error(f"Failed to create blank cursor: {e}")
@@ -448,29 +446,29 @@ class DisplayManager:
         Returns:
             Result value.
         """
-        if self._remote_cursor is not None:
-            return self._remote_cursor
+        if self._remoteCursor is not None:
+            return self._remoteCursor
 
         display = self.display_get()
 
         try:
             # Open the standard cursor font
-            cursor_font = display.open_font("cursor")
+            cursorFont = display.open_font("cursor")
 
             # Create cursor from font glyph
             # XC_X_CURSOR = 0, mask is always glyph + 1
             # Colors are 16-bit RGB values (0-65535)
             # Gray foreground (50% gray), white background
-            cursor = cursor_font.create_glyph_cursor(
-                cursor_font,  # mask font (same as source)
+            cursor = cursorFont.create_glyph_cursor(
+                cursorFont,  # mask font (same as source)
                 XC_X_CURSOR,  # source char (0 = X shape)
                 XC_X_CURSOR + 1,  # mask char
                 (32768, 32768, 32768),  # foreground: 50% gray
                 (65535, 65535, 65535),  # background: white
             )
 
-            cursor_font.close()
-            self._remote_cursor = cursor
+            cursorFont.close()
+            self._remoteCursor = cursor
             logger.debug("Created gray X cursor for remote mode")
             return cursor
 
@@ -487,7 +485,7 @@ class DisplayManager:
         Returns:
             Result value.
         """
-        if self._cursor_overlay_window is not None:
+        if self._cursorOverlayWindow is not None:
             return True  # Already exists
 
         display = self.display_get()
@@ -505,7 +503,7 @@ class DisplayManager:
             # override_redirect=True: window manager won't decorate or manage it
             # We use a 1x1 window that we'll resize to fullscreen
             # Input events pass through because we have pointer grabbed anyway
-            self._cursor_overlay_window = root.create_window(
+            self._cursorOverlayWindow = root.create_window(
                 0,
                 0,  # position (top-left)
                 screen.width_in_pixels,  # full width
@@ -529,7 +527,7 @@ class DisplayManager:
 
         except Exception as e:
             logger.error(f"Failed to create cursor overlay: {e}")
-            self._cursor_overlay_window = None
+            self._cursorOverlayWindow = None
             return False
 
     def _cursorOverlay_show(self) -> bool:
@@ -542,14 +540,14 @@ class DisplayManager:
             Result value.
         """
         """Map (show) the cursor overlay window."""
-        if self._cursor_overlay_window is None and not self._cursorOverlay_create():
+        if self._cursorOverlayWindow is None and not self._cursorOverlay_create():
             return False
 
         try:
             display = self.display_get()
-            self._cursor_overlay_window.map()
+            self._cursorOverlayWindow.map()
             # Raise to top to ensure cursor is visible
-            self._cursor_overlay_window.configure(stack_mode=X.Above)
+            self._cursorOverlayWindow.configure(stack_mode=X.Above)
             display.sync()
             logger.info("Cursor overlay shown (gray X cursor active)")
             return True
@@ -567,12 +565,12 @@ class DisplayManager:
             Result value.
         """
         """Unmap (hide) the cursor overlay window."""
-        if self._cursor_overlay_window is None:
+        if self._cursorOverlayWindow is None:
             return
 
         try:
             display = self.display_get()
-            self._cursor_overlay_window.unmap()
+            self._cursorOverlayWindow.unmap()
             display.sync()
             logger.debug("Cursor overlay hidden")
         except Exception as e:
@@ -587,39 +585,39 @@ class DisplayManager:
         Returns:
             Result value.
         """
-        if self._cursor_hidden:
+        if self._cursorHidden:
             return
 
         display = self.display_get()
         root = display.screen().root
-        native_x11: bool = self._x11native or is_native_x11()
+        nativeX11: bool = self._x11native or is_native_x11()
 
-        if native_x11 and not self._overlay_enabled:
-            hidden_ok: bool = self._cursorHideNative_try(display, root.id, root)
+        if nativeX11 and not self._overlayEnabled:
+            hiddenOk: bool = self._cursorHideNative_try(display, root.id, root)
         else:
-            hidden_ok = self._cursorHideWaylandLike_try(display, root)
+            hiddenOk = self._cursorHideWaylandLike_try(display, root)
 
-        if not hidden_ok:
+        if not hiddenOk:
             logger.warning("All cursor hiding methods failed")
 
-    def _cursorHideNative_try(self, display, root_id: int, root) -> bool:
+    def _cursorHideNative_try(self, display, rootId: int, root) -> bool:
         """Try native X11 cursor hide sequence.
 
         Args:
             display: X11 display object.
-            root_id: Root window XID.
+            rootId: Root window XID.
             root: Root window object.
 
         Returns:
             True when cursor hide succeeded.
         """
         logger.debug("Using native X11 cursor hiding methods")
-        if xfixes_hide_cursor_native(display, root_id):
-            self._cursor_hidden = True
+        if xfixes_hide_cursor_native(display, rootId):
+            self._cursorHidden = True
             logger.info("Cursor hidden (native XFixes via ctypes)")
             return True
-        return self._cursorOnRoot_set(root, display, use_blank=True) or self._cursorOnRoot_set(
-            root, display, use_blank=False
+        return self._cursorOnRoot_set(root, display, useBlank=True) or self._cursorOnRoot_set(
+            root, display, useBlank=False
         )
 
     def _cursorHideWaylandLike_try(self, display, root) -> bool:
@@ -633,41 +631,41 @@ class DisplayManager:
             True when cursor hide succeeded.
         """
         logger.debug("Using Crostini/Wayland cursor hiding methods")
-        if self._overlay_enabled:
+        if self._overlayEnabled:
             if self._cursorOverlay_show():
-                self._cursor_hidden = True
+                self._cursorHidden = True
                 return True
         else:
             logger.debug("Overlay disabled, trying fallback methods")
-        return self._cursorOnRoot_set(root, display, use_blank=True) or self._cursorOnRoot_set(
-            root, display, use_blank=False
+        return self._cursorOnRoot_set(root, display, useBlank=True) or self._cursorOnRoot_set(
+            root, display, useBlank=False
         )
 
-    def _cursorOnRoot_set(self, root, display, use_blank: bool) -> bool:
+    def _cursorOnRoot_set(self, root, display, useBlank: bool) -> bool:
         """Set root cursor to blank or remote-indicator cursor.
 
         Args:
             root: Root window object.
             display: X11 display object.
-            use_blank: True for blank cursor, False for gray-X cursor.
+            useBlank: True for blank cursor, False for gray-X cursor.
 
         Returns:
             True when cursor attribute update succeeded.
         """
         try:
-            cursor = self._ensure_blank_cursor() if use_blank else self._remoteCursor_create()
+            cursor = self._ensure_blank_cursor() if useBlank else self._remoteCursor_create()
             if not cursor:
                 return False
             root.change_attributes(cursor=cursor)
             display.sync()
-            self._cursor_hidden = True
-            if use_blank:
+            self._cursorHidden = True
+            if useBlank:
                 logger.info("Cursor hidden (blank pixmap)")
             else:
                 logger.info("Cursor set to gray X (remote mode indicator)")
             return True
         except Exception as e:
-            if use_blank:
+            if useBlank:
                 logger.debug(f"Failed to set blank cursor: {e}")
             else:
                 logger.debug(f"Failed to set gray X cursor: {e}")
@@ -682,7 +680,7 @@ class DisplayManager:
         Returns:
             Result value.
         """
-        if not self._cursor_hidden:
+        if not self._cursorHidden:
             return
 
         display = self.display_get()
@@ -694,7 +692,7 @@ class DisplayManager:
 
         # Try native XFixes first if available
         if xfixes_show_cursor_native(display, root.id):
-            self._cursor_hidden = False
+            self._cursorHidden = False
             logger.debug("Cursor shown (native XFixes via ctypes)")
             return
 
@@ -702,7 +700,7 @@ class DisplayManager:
         try:
             root.change_attributes(cursor=0)
             display.sync()
-            self._cursor_hidden = False
+            self._cursorHidden = False
             logger.debug("Cursor shown (restored to default)")
         except Exception as e:
             logger.error(f"Failed to show cursor: {e}")
@@ -721,7 +719,7 @@ class DisplayManager:
         root = screen.root
 
         # Use blank cursor if hidden, otherwise 0 (None/default)
-        cursor = self._blank_cursor if (self._cursor_hidden and self._blank_cursor) else 0
+        cursor = self._blankCursor if (self._cursorHidden and self._blankCursor) else 0
 
         result = root.grab_pointer(
             True,  # owner_events - we receive events

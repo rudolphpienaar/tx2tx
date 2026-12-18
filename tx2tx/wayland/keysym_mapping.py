@@ -82,57 +82,57 @@ def _mappingTables_init() -> bool:
     if _KEYCODE_TO_KEYSYM is not None and _KEYCODE_TO_KEYNAME is not None:
         return True
 
-    keyname_mapping: dict[int, str] = keynameMapping_build(ecodes.KEY.items())
-    keysym_mapping: dict[int, int] = keysymMapping_build(keyname_mapping, XK)
+    keynameMapping: dict[int, str] = keynameMapping_build(ecodes.KEY.items())
+    keysymMapping: dict[int, int] = keysymMapping_build(keynameMapping, XK)
 
-    _KEYCODE_TO_KEYNAME = keyname_mapping
-    _KEYCODE_TO_KEYSYM = keysym_mapping
+    _KEYCODE_TO_KEYNAME = keynameMapping
+    _KEYCODE_TO_KEYSYM = keysymMapping
     return True
 
 
-def keynameMapping_build(key_items) -> dict[int, str]:
+def keynameMapping_build(keyItems) -> dict[int, str]:
     """Build mapping from evdev keycode to key name.
 
     Args:
-        key_items: Iterable of `(name, value)` tuples from evdev `ecodes.KEY`.
+        keyItems: Iterable of `(name, value)` tuples from evdev `ecodes.KEY`.
 
     Returns:
         Keycode-to-name map.
     """
-    keyname_mapping: dict[int, str] = {}
-    for name, value in key_items:
+    keynameMapping: dict[int, str] = {}
+    for name, value in keyItems:
         if not isinstance(name, str) or not name.startswith("KEY_"):
             continue
         if isinstance(value, int):
-            keyname_mapping.setdefault(value, name)
+            keynameMapping.setdefault(value, name)
             continue
         if isinstance(value, (list, tuple)):
             for item in value:
                 if isinstance(item, int):
-                    keyname_mapping.setdefault(item, name)
-    return keyname_mapping
+                    keynameMapping.setdefault(item, name)
+    return keynameMapping
 
 
-def keysymMapping_build(keyname_mapping: dict[int, str], xk_module) -> dict[int, int]:
+def keysymMapping_build(keynameMapping: dict[int, str], xkModule) -> dict[int, int]:
     """Build mapping from evdev keycode to X11 keysym integer.
 
     Args:
-        keyname_mapping: Keycode-to-name map.
-        xk_module: Imported `Xlib.XK` module.
+        keynameMapping: Keycode-to-name map.
+        xkModule: Imported `Xlib.XK` module.
 
     Returns:
         Keycode-to-keysym map.
     """
-    keysym_mapping: dict[int, int] = {}
-    for code, key_name in keyname_mapping.items():
-        base: str = key_name[4:]
-        keysym_name: str | None = keysymNameFromKeyBase_get(base)
-        if keysym_name is None:
+    keysymMapping: dict[int, int] = {}
+    for code, keyName in keynameMapping.items():
+        base: str = keyName[4:]
+        keysymName: str | None = keysymNameFromKeyBase_get(base)
+        if keysymName is None:
             continue
-        keysym: int = xk_module.string_to_keysym(keysym_name)
+        keysym: int = xkModule.string_to_keysym(keysymName)
         if keysym != 0:
-            keysym_mapping[code] = keysym
-    return keysym_mapping
+            keysymMapping[code] = keysym
+    return keysymMapping
 
 
 def keysymFromEvdevKeycode_get(keycode: int) -> int | None:
@@ -144,8 +144,8 @@ def keysymFromEvdevKeycode_get(keycode: int) -> int | None:
     Returns:
         X11 keysym integer or None.
     """
-    initialized_ok: bool = _mappingTables_init()
-    if not initialized_ok:
+    initializedOk: bool = _mappingTables_init()
+    if not initializedOk:
         return None
 
     from Xlib import XK
@@ -156,15 +156,15 @@ def keysymFromEvdevKeycode_get(keycode: int) -> int | None:
     if keysym is not None:
         return keysym
 
-    key_name: str | None = _KEYCODE_TO_KEYNAME.get(keycode)
-    if key_name is None or not key_name.startswith("KEY_"):
+    keyName: str | None = _KEYCODE_TO_KEYNAME.get(keycode)
+    if keyName is None or not keyName.startswith("KEY_"):
         return None
 
-    base: str = key_name[4:]
-    keysym_name = keysymNameFromKeyBase_get(base)
-    if keysym_name is None:
+    base: str = keyName[4:]
+    keysymName = keysymNameFromKeyBase_get(base)
+    if keysymName is None:
         return None
-    fallback_keysym: int = XK.string_to_keysym(keysym_name)
-    if fallback_keysym == 0:
+    fallbackKeysym: int = XK.string_to_keysym(keysymName)
+    if fallbackKeysym == 0:
         return None
-    return fallback_keysym
+    return fallbackKeysym

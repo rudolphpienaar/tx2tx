@@ -12,40 +12,40 @@ from tx2tx.x11.injector import EventInjector
 class _FakeWindow:
     """Fake X11 window object with focus tracking."""
 
-    def __init__(self, child_window: Any = 0) -> None:
+    def __init__(self, childWindow: Any = 0) -> None:
         """Initialize fake window state."""
-        self.focus_calls: int = 0
-        self._child_window: Any = child_window
+        self.focusCalls: int = 0
+        self._childWindow: Any = childWindow
 
-    def set_input_focus(self, _revert_to: int, _time: int) -> None:
+    def set_input_focus(self, _revertTo: int, _time: int) -> None:
         """Record focus requests."""
-        self.focus_calls += 1
+        self.focusCalls += 1
 
     def query_pointer(self) -> SimpleNamespace:
         """Return pointer reply with child window."""
-        return SimpleNamespace(child=self._child_window)
+        return SimpleNamespace(child=self._childWindow)
 
 
 class _FakeRoot:
     """Fake X11 root window with pointer query support."""
 
-    def __init__(self, child_window: Any) -> None:
+    def __init__(self, childWindow: Any) -> None:
         """Initialize fake root with pointer child window."""
-        self._child_window = child_window
+        self._childWindow = childWindow
 
     def query_pointer(self) -> SimpleNamespace:
         """Return pointer reply with child window."""
-        return SimpleNamespace(child=self._child_window)
+        return SimpleNamespace(child=self._childWindow)
 
 
 class _FakeDisplay:
     """Fake X11 display object for EventInjector tests."""
 
-    def __init__(self, child_window: Any) -> None:
+    def __init__(self, childWindow: Any) -> None:
         """Initialize fake display state."""
-        self._root = _FakeRoot(child_window=child_window)
-        self.sync_calls: int = 0
-        self.keysym_calls: list[int] = []
+        self._root = _FakeRoot(childWindow=childWindow)
+        self.syncCalls: int = 0
+        self.keysymCalls: list[int] = []
 
     def query_extension(self, _name: str) -> object:
         """Return fake extension object."""
@@ -57,12 +57,12 @@ class _FakeDisplay:
 
     def keysym_to_keycode(self, keysym: int) -> int:
         """Return fallback keycode mapping for keysym."""
-        self.keysym_calls.append(keysym)
+        self.keysymCalls.append(keysym)
         return 38
 
     def sync(self) -> None:
         """Record sync calls."""
-        self.sync_calls += 1
+        self.syncCalls += 1
 
 
 class _FakeDisplayManager:
@@ -82,99 +82,99 @@ class TestEventInjectorFocus:
 
     def test_key_event_focuses_pointer_child_window(self, monkeypatch) -> None:
         """Key injection should focus the pointer child window first."""
-        child_window = _FakeWindow()
-        fake_display = _FakeDisplay(child_window=child_window)
-        injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))
+        childWindow = _FakeWindow()
+        fakeDisplay = _FakeDisplay(childWindow=childWindow)
+        injector = EventInjector(cast(Any, _FakeDisplayManager(fakeDisplay)))
 
-        fake_calls: list[tuple[Any, int, int]] = []
+        fakeCalls: list[tuple[Any, int, int]] = []
 
-        def _fake_input(display: Any, event_type: int, detail: int) -> None:
-            fake_calls.append((display, event_type, detail))
+        def _fake_input(display: Any, eventType: int, detail: int) -> None:
+            fakeCalls.append((display, eventType, detail))
 
         monkeypatch.setattr("tx2tx.x11.injector.xtest.fake_input", _fake_input)
 
-        key_event = KeyEvent(event_type=EventType.KEY_PRESS, keycode=12, keysym=0x0061)
-        injector.keyEvent_inject(key_event)
+        keyEvent = KeyEvent(eventType=EventType.KEY_PRESS, keycode=12, keysym=0x0061)
+        injector.keyEvent_inject(keyEvent)
 
-        assert child_window.focus_calls == 1
-        assert len(fake_calls) == 1
-        assert fake_calls[0][2] == 38
-        assert fake_display.sync_calls == 1
+        assert childWindow.focusCalls == 1
+        assert len(fakeCalls) == 1
+        assert fakeCalls[0][2] == 38
+        assert fakeDisplay.syncCalls == 1
 
     def test_key_event_without_pointer_child_still_injects(self, monkeypatch) -> None:
         """Key injection should continue when pointer has no child window."""
-        fake_display = _FakeDisplay(child_window=0)
-        injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))
+        fakeDisplay = _FakeDisplay(childWindow=0)
+        injector = EventInjector(cast(Any, _FakeDisplayManager(fakeDisplay)))
 
-        fake_calls: list[tuple[Any, int, int]] = []
+        fakeCalls: list[tuple[Any, int, int]] = []
 
-        def _fake_input(display: Any, event_type: int, detail: int) -> None:
-            fake_calls.append((display, event_type, detail))
+        def _fake_input(display: Any, eventType: int, detail: int) -> None:
+            fakeCalls.append((display, eventType, detail))
 
         monkeypatch.setattr("tx2tx.x11.injector.xtest.fake_input", _fake_input)
 
-        key_event = KeyEvent(event_type=EventType.KEY_RELEASE, keycode=44, keysym=None)
-        injector.keyEvent_inject(key_event)
+        keyEvent = KeyEvent(eventType=EventType.KEY_RELEASE, keycode=44, keysym=None)
+        injector.keyEvent_inject(keyEvent)
 
-        assert len(fake_calls) == 1
-        assert fake_calls[0][2] == 44
-        assert fake_display.sync_calls == 1
+        assert len(fakeCalls) == 1
+        assert fakeCalls[0][2] == 44
+        assert fakeDisplay.syncCalls == 1
 
     def test_key_event_focuses_deepest_pointer_window(self, monkeypatch) -> None:
         """Key injection should focus the deepest window under pointer."""
-        leaf_window = _FakeWindow(child_window=0)
-        frame_window = _FakeWindow(child_window=leaf_window)
-        fake_display = _FakeDisplay(child_window=frame_window)
-        injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))
+        leafWindow = _FakeWindow(childWindow=0)
+        frameWindow = _FakeWindow(childWindow=leafWindow)
+        fakeDisplay = _FakeDisplay(childWindow=frameWindow)
+        injector = EventInjector(cast(Any, _FakeDisplayManager(fakeDisplay)))
 
-        fake_calls: list[tuple[Any, int, int]] = []
+        fakeCalls: list[tuple[Any, int, int]] = []
 
-        def _fake_input(display: Any, event_type: int, detail: int) -> None:
-            fake_calls.append((display, event_type, detail))
+        def _fake_input(display: Any, eventType: int, detail: int) -> None:
+            fakeCalls.append((display, eventType, detail))
 
         monkeypatch.setattr("tx2tx.x11.injector.xtest.fake_input", _fake_input)
 
-        key_event = KeyEvent(event_type=EventType.KEY_PRESS, keycode=24, keysym=None)
-        injector.keyEvent_inject(key_event)
+        keyEvent = KeyEvent(eventType=EventType.KEY_PRESS, keycode=24, keysym=None)
+        injector.keyEvent_inject(keyEvent)
 
-        assert frame_window.focus_calls == 0
-        assert leaf_window.focus_calls == 1
-        assert len(fake_calls) == 1
+        assert frameWindow.focusCalls == 0
+        assert leafWindow.focusCalls == 1
+        assert len(fakeCalls) == 1
 
     def test_key_event_prefers_existing_focus_window(self, monkeypatch) -> None:
         """Key injection should prefer existing focus over pointer child."""
-        child_window = _FakeWindow()
-        fake_display = _FakeDisplay(child_window=child_window)
-        injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))
+        childWindow = _FakeWindow()
+        fakeDisplay = _FakeDisplay(childWindow=childWindow)
+        injector = EventInjector(cast(Any, _FakeDisplayManager(fakeDisplay)))
 
-        fake_calls: list[tuple[Any, int, int]] = []
+        fakeCalls: list[tuple[Any, int, int]] = []
 
-        def _fake_input(display: Any, event_type: int, detail: int) -> None:
-            fake_calls.append((display, event_type, detail))
+        def _fake_input(display: Any, eventType: int, detail: int) -> None:
+            fakeCalls.append((display, eventType, detail))
 
         monkeypatch.setattr("tx2tx.x11.injector.xtest.fake_input", _fake_input)
 
-        key_event = KeyEvent(event_type=EventType.KEY_PRESS, keycode=24, keysym=None)
-        injector.keyEvent_inject(key_event)
+        keyEvent = KeyEvent(eventType=EventType.KEY_PRESS, keycode=24, keysym=None)
+        injector.keyEvent_inject(keyEvent)
 
-        assert child_window.focus_calls == 1
-        assert len(fake_calls) == 1
+        assert childWindow.focusCalls == 1
+        assert len(fakeCalls) == 1
 
     def test_key_event_with_alt_modifier_does_not_force_refocus(self, monkeypatch) -> None:
         """Modified key events should not reassign focus before injection."""
-        child_window = _FakeWindow()
-        fake_display = _FakeDisplay(child_window=child_window)
-        injector = EventInjector(cast(Any, _FakeDisplayManager(fake_display)))
+        childWindow = _FakeWindow()
+        fakeDisplay = _FakeDisplay(childWindow=childWindow)
+        injector = EventInjector(cast(Any, _FakeDisplayManager(fakeDisplay)))
 
-        fake_calls: list[tuple[Any, int, int]] = []
+        fakeCalls: list[tuple[Any, int, int]] = []
 
-        def _fake_input(display: Any, event_type: int, detail: int) -> None:
-            fake_calls.append((display, event_type, detail))
+        def _fake_input(display: Any, eventType: int, detail: int) -> None:
+            fakeCalls.append((display, eventType, detail))
 
         monkeypatch.setattr("tx2tx.x11.injector.xtest.fake_input", _fake_input)
 
-        key_event = KeyEvent(event_type=EventType.KEY_PRESS, keycode=9, keysym=None, state=0x8)
-        injector.keyEvent_inject(key_event)
+        keyEvent = KeyEvent(eventType=EventType.KEY_PRESS, keycode=9, keysym=None, state=0x8)
+        injector.keyEvent_inject(keyEvent)
 
-        assert child_window.focus_calls == 0
-        assert len(fake_calls) == 1
+        assert childWindow.focusCalls == 0
+        assert len(fakeCalls) == 1

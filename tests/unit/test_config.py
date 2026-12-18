@@ -22,8 +22,8 @@ class TestConfigLoaderYAMLLoading:
 
     def test_yaml_load_valid_file(self, tmp_path):
         """Test loading valid YAML file"""
-        config_file = tmp_path / "test.yml"
-        config_file.write_text(
+        configFile = tmp_path / "test.yml"
+        configFile.write_text(
             """
 server:
   host: "0.0.0.0"
@@ -31,7 +31,7 @@ server:
 """
         )
 
-        data = ConfigLoader.yaml_load(config_file)
+        data = ConfigLoader.yaml_load(configFile)
         assert isinstance(data, dict)
         assert "server" in data
         assert data["server"]["host"] == "0.0.0.0"
@@ -43,19 +43,19 @@ server:
 
     def test_yaml_load_invalid_yaml_raises(self, tmp_path):
         """Test loading invalid YAML raises error"""
-        config_file = tmp_path / "invalid.yml"
-        config_file.write_text("invalid: yaml: content: [unclosed")
+        configFile = tmp_path / "invalid.yml"
+        configFile.write_text("invalid: yaml: content: [unclosed")
 
         with pytest.raises(Exception):  # yaml.YAMLError or similar
-            ConfigLoader.yaml_load(config_file)
+            ConfigLoader.yaml_load(configFile)
 
     def test_yaml_load_non_dict_raises(self, tmp_path):
         """Test loading YAML that isn't a dict raises ValueError"""
-        config_file = tmp_path / "list.yml"
-        config_file.write_text("- item1\n- item2")
+        configFile = tmp_path / "list.yml"
+        configFile.write_text("- item1\n- item2")
 
         with pytest.raises(ValueError, match="must contain a YAML dictionary"):
-            ConfigLoader.yaml_load(config_file)
+            ConfigLoader.yaml_load(configFile)
 
 
 class TestConfigLoaderParsing:
@@ -95,7 +95,7 @@ class TestConfigLoaderParsing:
         assert isinstance(config, Config)
         assert config.server.host == "0.0.0.0"
         assert config.server.port == 25000
-        assert config.client.server_address == "server:25000"
+        assert config.client.serverAddress == "server:25000"
         assert config.protocol.version == "2.0.0"
         assert config.logging.level == "INFO"
 
@@ -136,17 +136,17 @@ class TestConfigLoaderParsing:
         # Check defaults
         assert config.server.name == "TX2TX"
         assert config.server.display is None
-        assert config.server.velocity_threshold == 100.0
-        assert config.server.client_position == "west"
+        assert config.server.velocityThreshold == 100.0
+        assert config.server.clientPosition == "west"
         assert config.client.display is None
         assert config.logging.file is None
-        assert config.server.jump_hotkey.enabled is False
-        assert config.server.jump_hotkey.prefix_key == "/"
-        assert config.server.jump_hotkey.prefix_modifiers == ["Ctrl"]
-        assert config.server.jump_hotkey.west_key == "1"
-        assert config.server.jump_hotkey.east_key == "2"
-        assert config.server.jump_hotkey.center_key == "0"
-        assert config.backend.wayland.gnome_bridge_socket is None
+        assert config.server.jumpHotkey.enabled is False
+        assert config.server.jumpHotkey.prefixKey == "/"
+        assert config.server.jumpHotkey.prefixModifiers == ["Ctrl"]
+        assert config.server.jumpHotkey.westKey == "1"
+        assert config.server.jumpHotkey.eastKey == "2"
+        assert config.server.jumpHotkey.centerKey == "0"
+        assert config.backend.wayland.gnomeBridgeSocket is None
 
     def test_config_parse_with_wayland_gnome_bridge_socket(self):
         """Test parsing Wayland GNOME bridge socket setting."""
@@ -186,8 +186,8 @@ class TestConfigLoaderParsing:
 
         config = ConfigLoader.config_parse(data)
         assert config.backend.name == "wayland"
-        assert config.backend.wayland.pointer_provider == "gnome_bridge"
-        assert config.backend.wayland.gnome_bridge_socket == "/tmp/tx2tx-gnome-truth.sock"
+        assert config.backend.wayland.pointerProvider == "gnome_bridge"
+        assert config.backend.wayland.gnomeBridgeSocket == "/tmp/tx2tx-gnome-truth.sock"
 
     def test_config_parse_with_jump_hotkey(self):
         """Test parsing jump hotkey config."""
@@ -227,13 +227,13 @@ class TestConfigLoaderParsing:
         }
 
         config = ConfigLoader.config_parse(data)
-        assert config.server.jump_hotkey.enabled is True
-        assert config.server.jump_hotkey.prefix_key == "/"
-        assert config.server.jump_hotkey.prefix_modifiers == ["Ctrl"]
-        assert config.server.jump_hotkey.timeout_ms == 900
-        assert config.server.jump_hotkey.west_key == "1"
-        assert config.server.jump_hotkey.east_key == "2"
-        assert config.server.jump_hotkey.center_key == "0"
+        assert config.server.jumpHotkey.enabled is True
+        assert config.server.jumpHotkey.prefixKey == "/"
+        assert config.server.jumpHotkey.prefixModifiers == ["Ctrl"]
+        assert config.server.jumpHotkey.timeoutMs == 900
+        assert config.server.jumpHotkey.westKey == "1"
+        assert config.server.jumpHotkey.eastKey == "2"
+        assert config.server.jumpHotkey.centerKey == "0"
 
     def test_config_parse_with_named_clients(self):
         """Test parsing config with named clients list"""
@@ -315,11 +315,11 @@ class TestConfigLoaderFileFinding:
     def test_configFile_find_current_directory(self, tmp_path, monkeypatch):
         """Test finding config.yml in current directory"""
         monkeypatch.chdir(tmp_path)
-        config_file = tmp_path / "config.yml"
-        config_file.write_text("test: data")
+        configFile = tmp_path / "config.yml"
+        configFile.write_text("test: data")
 
         found = ConfigLoader.configFile_find()
-        assert found == config_file.resolve()
+        assert found == configFile.resolve()
 
     def test_configFile_find_returns_none_when_not_found(self, tmp_path, monkeypatch):
         """Test returns None when no config file found"""
@@ -333,8 +333,8 @@ class TestConfigLoaderFullLoad:
 
     def test_config_load_explicit_path(self, tmp_path):
         """Test loading config from explicit path"""
-        config_file = tmp_path / "myconfig.yml"
-        config_file.write_text(
+        configFile = tmp_path / "myconfig.yml"
+        configFile.write_text(
             """
 server:
   host: "0.0.0.0"
@@ -361,7 +361,7 @@ logging:
 """
         )
 
-        config = ConfigLoader.config_load(config_file)
+        config = ConfigLoader.config_load(configFile)
         assert config.server.host == "0.0.0.0"
         assert config.server.port == 25000
 
@@ -378,8 +378,8 @@ class TestConfigLoaderOverrides:
 
     def test_configWithOverrides_load_server_overrides(self, tmp_path):
         """Test applying server config overrides"""
-        config_file = tmp_path / "config.yml"
-        config_file.write_text(
+        configFile = tmp_path / "config.yml"
+        configFile.write_text(
             """
 server:
   name: "OriginalName"
@@ -408,7 +408,7 @@ logging:
         )
 
         config = ConfigLoader.configWithOverrides_load(
-            config_file,
+            configFile,
             name="OverriddenName",
             host="127.0.0.1",
             port=30000,
@@ -418,12 +418,12 @@ logging:
         assert config.server.name == "OverriddenName"
         assert config.server.host == "127.0.0.1"
         assert config.server.port == 30000
-        assert config.server.edge_threshold == 10
+        assert config.server.edgeThreshold == 10
 
     def test_configWithOverrides_load_client_overrides(self, tmp_path):
         """Test applying client config overrides"""
-        config_file = tmp_path / "config.yml"
-        config_file.write_text(
+        configFile = tmp_path / "config.yml"
+        configFile.write_text(
             """
 server:
   host: "0.0.0.0"
@@ -451,16 +451,16 @@ logging:
         )
 
         config = ConfigLoader.configWithOverrides_load(
-            config_file,
+            configFile,
             server_address="overridden:30000",
         )
 
-        assert config.client.server_address == "overridden:30000"
+        assert config.client.serverAddress == "overridden:30000"
 
     def test_configWithOverrides_load_none_values_ignored(self, tmp_path):
         """Test that None override values don't override config"""
-        config_file = tmp_path / "config.yml"
-        config_file.write_text(
+        configFile = tmp_path / "config.yml"
+        configFile.write_text(
             """
 server:
   name: "OriginalName"
@@ -489,7 +489,7 @@ logging:
         )
 
         config = ConfigLoader.configWithOverrides_load(
-            config_file,
+            configFile,
             name=None,  # Should not override
             port=30000,  # Should override
         )
@@ -508,29 +508,29 @@ class TestConfigDataclasses:
             host="0.0.0.0",
             port=25000,
             display=":0",
-            edge_threshold=5,
-            velocity_threshold=100.0,
-            poll_interval_ms=10,
-            max_clients=4,
-            client_position="west",
-            panic_key=PanicKeyConfig(key="F12", modifiers=[]),
-            jump_hotkey=JumpHotkeyConfig(
+            edgeThreshold=5,
+            velocityThreshold=100.0,
+            pollIntervalMs=10,
+            maxClients=4,
+            clientPosition="west",
+            panicKey=PanicKeyConfig(key="F12", modifiers=[]),
+            jumpHotkey=JumpHotkeyConfig(
                 enabled=False,
-                prefix_key="/",
-                prefix_modifiers=["Ctrl"],
-                timeout_ms=800,
-                west_key="1",
-                east_key="2",
-                center_key="0",
+                prefixKey="/",
+                prefixModifiers=["Ctrl"],
+                timeoutMs=800,
+                westKey="1",
+                eastKey="2",
+                centerKey="0",
             ),
-            overlay_enabled=True,
+            overlayEnabled=True,
         )
 
         assert server.name == "TestServer"
         assert server.host == "0.0.0.0"
         assert server.port == 25000
         assert server.display == ":0"
-        assert server.overlay_enabled is True
+        assert server.overlayEnabled is True
 
     def test_named_client_config_creation(self):
         """Test NamedClientConfig dataclass creation"""
@@ -543,10 +543,10 @@ class TestConfigDataclasses:
         """Test ClientReconnectConfig dataclass creation"""
         reconnect = ClientReconnectConfig(
             enabled=True,
-            max_attempts=5,
-            delay_seconds=1.5,
+            maxAttempts=5,
+            delaySeconds=1.5,
         )
 
         assert reconnect.enabled is True
-        assert reconnect.max_attempts == 5
-        assert reconnect.delay_seconds == 1.5
+        assert reconnect.maxAttempts == 5
+        assert reconnect.delaySeconds == 1.5

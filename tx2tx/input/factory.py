@@ -6,93 +6,93 @@ from tx2tx.input.backend import DisplayBackend, InputCapturer, InputInjector
 
 
 def serverBackend_create(
-    backend_name: str,
-    display_name: str | None,
-    overlay_enabled: bool,
+    backendName: str,
+    displayName: str | None,
+    overlayEnabled: bool,
     x11native: bool,
-    wayland_helper: str | None,
-    wayland_screen_width: int | None,
-    wayland_screen_height: int | None,
-    wayland_pointer_provider: str = "helper",
-    wayland_gnome_bridge_socket: str | None = None,
+    waylandHelper: str | None,
+    waylandScreenWidth: int | None,
+    waylandScreenHeight: int | None,
+    waylandPointerProvider: str = "helper",
+    waylandGnomeBridgeSocket: str | None = None,
 ) -> tuple[DisplayBackend, InputCapturer]:
     """Create server-side backend components.
 
     Args:
-        backend_name: Backend identifier (e.g., "x11", "wayland")
-        display_name: Display name (backend-specific)
-        overlay_enabled: Overlay window toggle (X11 only)
+        backendName: Backend identifier (e.g., "x11", "wayland")
+        displayName: Display name (backend-specific)
+        overlayEnabled: Overlay window toggle (X11 only)
         x11native: Native X11 flag (X11 only)
-        wayland_helper: Helper command for Wayland backend
-        wayland_screen_width: Optional screen width override (Wayland)
-        wayland_screen_height: Optional screen height override (Wayland)
-        wayland_pointer_provider: Wayland pointer coordinate provider
-        wayland_gnome_bridge_socket: GNOME truth-bridge socket path (Wayland)
+        waylandHelper: Helper command for Wayland backend
+        waylandScreenWidth: Optional screen width override (Wayland)
+        waylandScreenHeight: Optional screen height override (Wayland)
+        waylandPointerProvider: Wayland pointer coordinate provider
+        waylandGnomeBridgeSocket: GNOME truth-bridge socket path (Wayland)
 
     Returns:
         Tuple of (DisplayBackend, InputCapturer)
     """
-    backend = backend_name.lower()
+    backend = backendName.lower()
 
     if backend == "x11":
         from tx2tx.x11.backend import X11DisplayBackend, X11InputCapturer
 
-        display_backend = X11DisplayBackend(
-            display_name=display_name, overlay_enabled=overlay_enabled, x11native=x11native
+        displayBackend = X11DisplayBackend(
+            displayName=displayName, overlayEnabled=overlayEnabled, x11native=x11native
         )
-        capturer = X11InputCapturer(display_backend=display_backend)
-        return display_backend, capturer
+        capturer = X11InputCapturer(displayBackend=displayBackend)
+        return displayBackend, capturer
 
     if backend == "wayland":
         from tx2tx.wayland.backend import WaylandDisplayBackend, WaylandInputCapturer
 
-        display_backend = WaylandDisplayBackend(
-            helper_command=wayland_helper,
-            screen_width=wayland_screen_width,
-            screen_height=wayland_screen_height,
-            pointer_provider=wayland_pointer_provider,
-            gnome_bridge_socket=wayland_gnome_bridge_socket,
+        displayBackend = WaylandDisplayBackend(
+            helperCommand=waylandHelper,
+            screenWidth=waylandScreenWidth,
+            screenHeight=waylandScreenHeight,
+            pointerProvider=waylandPointerProvider,
+            gnomeBridgeSocket=waylandGnomeBridgeSocket,
         )
-        capturer = WaylandInputCapturer(display_backend=display_backend)
-        return display_backend, capturer
+        capturer = WaylandInputCapturer(displayBackend=displayBackend)
+        return displayBackend, capturer
 
-    raise ValueError(f"Unsupported backend '{backend_name}'. Supported: x11, wayland.")
+    raise ValueError(f"Unsupported backend '{backendName}'. Supported: x11, wayland.")
 
 
 def clientBackend_create(
-    backend_name: str,
-    display_name: str | None,
-    wayland_helper: str | None,
+    backendName: str,
+    displayName: str | None,
+    waylandHelper: str | None,
 ) -> tuple[DisplayBackend, InputInjector]:
     """Create client-side backend components.
 
     Args:
-        backend_name: Backend identifier (e.g., "x11", "wayland")
-        display_name: Display name (backend-specific)
-        wayland_helper: Helper command for Wayland backend
+        backendName: Backend identifier (e.g., "x11", "wayland")
+        displayName: Display name (backend-specific)
+        waylandHelper: Helper command for Wayland backend
 
     Returns:
         Tuple of (DisplayBackend, InputInjector)
     """
-    backend = backend_name.lower()
+    backend = backendName.lower()
 
     if backend == "x11":
         from tx2tx.x11.backend import X11DisplayBackend, X11InputInjector
 
-        display_backend = X11DisplayBackend(display_name=display_name)
-        injector = X11InputInjector(display_backend=display_backend)
-        return display_backend, injector
+        displayBackend = X11DisplayBackend(displayName=displayName)
+        injector = X11InputInjector(displayBackend=displayBackend)
+        return displayBackend, injector
 
     if backend == "wayland":
         from tx2tx.wayland.backend import WaylandDisplayBackend, WaylandInputInjector
 
-        display_backend = WaylandDisplayBackend(
-            helper_command=wayland_helper,
-            screen_width=None,
-            screen_height=None,
-            pointer_provider="helper",
+        displayBackend = WaylandDisplayBackend(
+            helperCommand=waylandHelper,
+            screenWidth=None,
+            screenHeight=None,
+            pointerProvider="helper",
         )
-        injector = WaylandInputInjector(display_backend=display_backend)
-        return display_backend, injector
+        injector = WaylandInputInjector(displayBackend=displayBackend)
+        return displayBackend, injector
 
-    raise ValueError(f"Unsupported backend '{backend_name}'. Supported: x11, wayland.")
+    raise ValueError(f"Unsupported backend '{backendName}'. Supported: x11, wayland.")

@@ -9,20 +9,20 @@ from dataclasses import dataclass
 class ServerBackendOptions:
     """Resolved backend options for server runtime bootstrap."""
 
-    backend_name: str
-    overlay_enabled: bool
+    backendName: str
+    overlayEnabled: bool
     x11native: bool
-    wayland_helper: str | None
-    wayland_screen_width: int | None
-    wayland_screen_height: int | None
-    wayland_calibrate: bool
-    wayland_pointer_provider: str
-    wayland_gnome_bridge_socket: str | None
+    waylandHelper: str | None
+    waylandScreenWidth: int | None
+    waylandScreenHeight: int | None
+    waylandCalibrate: bool
+    waylandPointerProvider: str
+    waylandGnomeBridgeSocket: str | None
 
 
 @dataclass(frozen=True)
 class ClientBackendOptions:
     """Resolved backend options for client runtime bootstrap."""
 
-    backend_name: str
-    wayland_helper: str | None
+    backendName: str
+    waylandHelper: str | None

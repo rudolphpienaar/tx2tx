@@ -18,43 +18,43 @@ class PointerTracker:
 
     def __init__(
         self,
-        display_manager: DisplayBackend,
-        edge_threshold: int = 0,
-        velocity_threshold: float | None = None,
+        displayManager: DisplayBackend,
+        edgeThreshold: int = 0,
+        velocityThreshold: float | None = None,
     ) -> None:
-        self._display_manager: DisplayBackend = display_manager
-        self._edge_threshold: int = edge_threshold
-        self._velocity_threshold: float = (
-            velocity_threshold
-            if velocity_threshold is not None
+        self._displayManager: DisplayBackend = displayManager
+        self._edgeThreshold: int = edgeThreshold
+        self._velocityThreshold: float = (
+            velocityThreshold
+            if velocityThreshold is not None
             else settings.DEFAULT_VELOCITY_THRESHOLD
         )
-        self._last_position: Position | None = None
-        self._position_history: deque[tuple[Position, float]] = deque(
+        self._lastPosition: Position | None = None
+        self._positionHistory: deque[tuple[Position, float]] = deque(
             maxlen=settings.POSITION_HISTORY_SIZE
         )
-        self._edge_contact_direction: Direction | None = None
-        self._edge_contact_started_at: float = 0.0
-        self._edge_contact_samples: int = 0
+        self._edgeContactDirection: Direction | None = None
+        self._edgeContactStartedAt: float = 0.0
+        self._edgeContactSamples: int = 0
 
     def position_query(self) -> Position:
-        position = self._display_manager.pointerPosition_get()
-        self._last_position = position
-        self._position_history.append((position, time.time()))
+        position = self._displayManager.pointerPosition_get()
+        self._lastPosition = position
+        self._positionHistory.append((position, time.time()))
         return position
 
     def velocity_calculate(self) -> float:
-        if len(self._position_history) < settings.MIN_SAMPLES_FOR_VELOCITY:
+        if len(self._positionHistory) < settings.MIN_SAMPLES_FOR_VELOCITY:
             return 0.0
 
-        oldest_pos, oldest_time = self._position_history[0]
-        newest_pos, newest_time = self._position_history[-1]
-        time_delta = newest_time - oldest_time
-        if time_delta <= 0:
+        oldestPos, oldestTime = self._positionHistory[0]
+        newestPos, newestTime = self._positionHistory[-1]
+        timeDelta = newestTime - oldestTime
+        if timeDelta <= 0:
             return 0.0
 
-        distance = abs(newest_pos.x - oldest_pos.x) + abs(newest_pos.y - oldest_pos.y)
-        return distance / time_delta
+        distance = abs(newestPos.x - oldestPos.x) + abs(newestPos.y - oldestPos.y)
+        return distance / timeDelta
 
     def boundary_detect(self, position: Position, geometry: Screen) -> ScreenTransition | None:
         direction: Direction | None = self.boundaryDirectionFromPosition_get(position, geometry)
@@ -67,7 +67,7 @@ class PointerTracker:
             logger.debug(
                 "Boundary %s seen but awaiting confirmation (%s/%s)",
                 direction.value,
-                self._edge_contact_samples,
+                self._edgeContactSamples,
                 settings.EDGE_CONFIRMATION_SAMPLES,
             )
             return None
@@ -85,28 +85,28 @@ class PointerTracker:
 
     def _edgeContact_update(self, direction: Direction) -> None:
         now: float = time.time()
-        if self._edge_contact_direction != direction:
-            self._edge_contact_direction = direction
-            self._edge_contact_started_at = now
-            self._edge_contact_samples = 1
+        if self._edgeContactDirection != direction:
+            self._edgeContactDirection = direction
+            self._edgeContactStartedAt = now
+            self._edgeContactSamples = 1
             return
-        self._edge_contact_samples += 1
+        self._edgeContactSamples += 1
 
     def _edgeContactConfirmed_check(self) -> bool:
-        return self._edge_contact_samples >= settings.EDGE_CONFIRMATION_SAMPLES
+        return self._edgeContactSamples >= settings.EDGE_CONFIRMATION_SAMPLES
 
     def _edgeContactElapsed_seconds(self) -> float:
-        if self._edge_contact_started_at <= 0.0:
+        if self._edgeContactStartedAt <= 0.0:
             return 0.0
-        return time.time() - self._edge_contact_started_at
+        return time.time() - self._edgeContactStartedAt
 
     def _edgeContactDwellElapsed_check(self) -> bool:
         return self._edgeContactElapsed_seconds() >= settings.EDGE_DWELL_SECONDS
 
     def _edgeContact_reset(self) -> None:
-        self._edge_contact_direction = None
-        self._edge_contact_started_at = 0.0
-        self._edge_contact_samples = 0
+        self._edgeContactDirection = None
+        self._edgeContactStartedAt = 0.0
+        self._edgeContactSamples = 0
 
     @staticmethod
     def boundaryDirectionFromPosition_get(position: Position, geometry: Screen) -> Direction | None:
@@ -121,9 +121,9 @@ class PointerTracker:
         return None
 
     def reset(self) -> None:
-        self._position_history.clear()
-        self._last_position = None
+        self._positionHistory.clear()
+        self._lastPosition = None
         self._edgeContact_reset()
 
     def positionLast_get(self) -> Position | None:
-        return self._last_position
+        return self._lastPosition

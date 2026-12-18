@@ -15,15 +15,15 @@ class RuntimeStateProtocol(Protocol):
     """
 
     context: ScreenContext
-    last_center_switch_time: float
-    last_remote_switch_time: float
-    boundary_crossed: bool
-    target_warp_position: Position | None
-    last_sent_position: Position | None
-    active_remote_client_name: str | None
-    jump_hotkey_armed_until: float
-    jump_hotkey_swallow_keysyms: set[int]
-    jump_hotkey_pending_target_context: ScreenContext | None
+    lastCenterSwitchTime: float
+    lastRemoteSwitchTime: float
+    boundaryCrossed: bool
+    targetWarpPosition: Position | None
+    lastSentPosition: Position | None
+    activeRemoteClientName: str | None
+    jumpHotkeyArmedUntil: float
+    jumpHotkeySwallowKeysyms: set[int]
+    jumpHotkeyPendingTargetContext: ScreenContext | None
 
     def reset(self) -> None:
         """Reset runtime state to initial values."""
@@ -33,7 +33,7 @@ class RuntimeStateProtocol(Protocol):
         """Clear boundary-crossed marker."""
         ...
 
-    def positionChanged_check(self, current_position: Position) -> bool:
+    def positionChanged_check(self, currentPosition: Position) -> bool:
         """Check if position changed relative to last sent sample."""
         ...
 
@@ -84,25 +84,25 @@ class ServerState:
         self.context: ScreenContext = ScreenContext.CENTER
 
         # Timestamp of last transition to CENTER context
-        self.last_center_switch_time: float = 0.0
+        self.lastCenterSwitchTime: float = 0.0
 
         # Timestamp of last transition to REMOTE context (WEST/EAST/etc)
-        self.last_remote_switch_time: float = 0.0
+        self.lastRemoteSwitchTime: float = 0.0
 
         # Boundary crossing state
-        self.boundary_crossed: bool = False
-        self.target_warp_position: Position | None = None
+        self.boundaryCrossed: bool = False
+        self.targetWarpPosition: Position | None = None
 
         # Last sent position to client (to avoid sending duplicates)
-        self.last_sent_position: Position | None = None
+        self.lastSentPosition: Position | None = None
 
         # Active remote target client name for current non-CENTER context.
-        self.active_remote_client_name: str | None = None
+        self.activeRemoteClientName: str | None = None
 
         # Jump-hotkey state machine fields.
-        self.jump_hotkey_armed_until: float = 0.0
-        self.jump_hotkey_swallow_keysyms: set[int] = set()
-        self.jump_hotkey_pending_target_context: ScreenContext | None = None
+        self.jumpHotkeyArmedUntil: float = 0.0
+        self.jumpHotkeySwallowKeysyms: set[int] = set()
+        self.jumpHotkeyPendingTargetContext: ScreenContext | None = None
 
         self._initialized = True
 
@@ -117,27 +117,27 @@ class ServerState:
         """
         """Reset state to initial values"""
         self.context = ScreenContext.CENTER
-        self.last_center_switch_time = 0.0
-        self.last_remote_switch_time = 0.0
-        self.boundary_crossed = False
-        self.target_warp_position = None
-        self.last_sent_position = None
-        self.active_remote_client_name = None
-        self.jump_hotkey_armed_until = 0.0
-        self.jump_hotkey_swallow_keysyms = set()
-        self.jump_hotkey_pending_target_context = None
+        self.lastCenterSwitchTime = 0.0
+        self.lastRemoteSwitchTime = 0.0
+        self.boundaryCrossed = False
+        self.targetWarpPosition = None
+        self.lastSentPosition = None
+        self.activeRemoteClientName = None
+        self.jumpHotkeyArmedUntil = 0.0
+        self.jumpHotkeySwallowKeysyms = set()
+        self.jumpHotkeyPendingTargetContext = None
 
-    def boundaryCrossed_set(self, target_position: Position) -> None:
+    def boundaryCrossed_set(self, targetPosition: Position) -> None:
         """Mark that a boundary has been crossed and cursor needs warping
 
         Args:
-            target_position: target_position value.
+            targetPosition: targetPosition value.
 
         Returns:
             Result value.
         """
-        self.boundary_crossed = True
-        self.target_warp_position = target_position
+        self.boundaryCrossed = True
+        self.targetWarpPosition = targetPosition
 
     def boundaryCrossed_clear(self) -> None:
         """Clear boundary crossing state after successful warp
@@ -149,25 +149,25 @@ class ServerState:
             Result value.
         """
         """Clear boundary crossing state after successful warp"""
-        self.boundary_crossed = False
-        self.target_warp_position = None
+        self.boundaryCrossed = False
+        self.targetWarpPosition = None
 
-    def positionChanged_check(self, current_position: Position) -> bool:
+    def positionChanged_check(self, currentPosition: Position) -> bool:
         """Check if position has changed since last sent
 
         Args:
-            current_position: Current cursor position
+            currentPosition: Current cursor position
 
         Returns:
             True if position changed, False if same as last sent
         """
-        if self.last_sent_position is None:
+        if self.lastSentPosition is None:
             return True  # First position, always send
 
         # Consider position changed if moved by at least 1 pixel
         return (
-            self.last_sent_position.x != current_position.x
-            or self.last_sent_position.y != current_position.y
+            self.lastSentPosition.x != currentPosition.x
+            or self.lastSentPosition.y != currentPosition.y
         )
 
     def lastSentPosition_update(self, position: Position) -> None:
@@ -179,7 +179,7 @@ class ServerState:
         Returns:
             Result value.
         """
-        self.last_sent_position = position
+        self.lastSentPosition = position
 
     @classmethod
     def instance_get(cls) -> ServerState:
@@ -198,4 +198,4 @@ class ServerState:
 
 
 # Global singleton instance
-server_state = ServerState.instance_get()
+serverState = ServerState.instance_get()

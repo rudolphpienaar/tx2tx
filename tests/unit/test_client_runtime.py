@@ -12,8 +12,8 @@ class _FakeDisplayBackend:
     def __init__(self, screen: Screen) -> None:
         """Initialize backend state."""
         self._screen: Screen = screen
-        self.cursor_hide_calls: int = 0
-        self.cursor_show_calls: int = 0
+        self.cursorHideCalls: int = 0
+        self.cursorShowCalls: int = 0
 
     def screenGeometry_get(self) -> Screen:
         """Return fake screen geometry."""
@@ -21,11 +21,11 @@ class _FakeDisplayBackend:
 
     def cursor_hide(self) -> None:
         """Record cursor hide call."""
-        self.cursor_hide_calls += 1
+        self.cursorHideCalls += 1
 
     def cursor_show(self) -> None:
         """Record cursor show call."""
-        self.cursor_show_calls += 1
+        self.cursorShowCalls += 1
 
 
 class _FakeSoftwareCursor:
@@ -33,17 +33,17 @@ class _FakeSoftwareCursor:
 
     def __init__(self) -> None:
         """Initialize fake cursor state."""
-        self.show_calls: int = 0
-        self.hide_calls: int = 0
+        self.showCalls: int = 0
+        self.hideCalls: int = 0
         self.moves: list[tuple[int, int]] = []
 
     def show(self) -> None:
         """Record show call."""
-        self.show_calls += 1
+        self.showCalls += 1
 
     def hide(self) -> None:
         """Record hide call."""
-        self.hide_calls += 1
+        self.hideCalls += 1
 
     def move(self, x: int, y: int) -> None:
         """Record cursor move."""
@@ -55,47 +55,47 @@ class TestMouseEventForInjectionBuild:
 
     def test_hide_signal_hides_software_cursor(self) -> None:
         """Negative normalized signal should hide both hardware and software cursor."""
-        display_backend = _FakeDisplayBackend(screen=Screen(width=1920, height=1080))
-        software_cursor = _FakeSoftwareCursor()
-        mouse_event = MouseEvent(
-            event_type=EventType.MOUSE_MOVE,
-            normalized_point=NormalizedPoint(x=-1.0, y=-1.0),
+        displayBackend = _FakeDisplayBackend(screen=Screen(width=1920, height=1080))
+        softwareCursor = _FakeSoftwareCursor()
+        mouseEvent = MouseEvent(
+            eventType=EventType.MOUSE_MOVE,
+            normalizedPoint=NormalizedPoint(x=-1.0, y=-1.0),
         )
 
-        result_event = mouseEventForInjection_build(
-            mouse_event=mouse_event,
-            display_manager=display_backend,
-            software_cursor=software_cursor,
+        resultEvent = mouseEventForInjection_build(
+            mouseEvent=mouseEvent,
+            displayManager=displayBackend,
+            softwareCursor=softwareCursor,
         )
 
-        assert result_event is None
-        assert display_backend.cursor_hide_calls == 1
-        assert display_backend.cursor_show_calls == 0
-        assert software_cursor.hide_calls == 1
-        assert software_cursor.show_calls == 0
-        assert software_cursor.moves == []
+        assert resultEvent is None
+        assert displayBackend.cursorHideCalls == 1
+        assert displayBackend.cursorShowCalls == 0
+        assert softwareCursor.hideCalls == 1
+        assert softwareCursor.showCalls == 0
+        assert softwareCursor.moves == []
 
     def test_normalized_move_shows_and_moves_software_cursor(self) -> None:
         """Visible normalized move should show and move software cursor."""
-        display_backend = _FakeDisplayBackend(screen=Screen(width=1920, height=1080))
-        software_cursor = _FakeSoftwareCursor()
-        mouse_event = MouseEvent(
-            event_type=EventType.MOUSE_MOVE,
-            normalized_point=NormalizedPoint(x=0.5, y=0.5),
+        displayBackend = _FakeDisplayBackend(screen=Screen(width=1920, height=1080))
+        softwareCursor = _FakeSoftwareCursor()
+        mouseEvent = MouseEvent(
+            eventType=EventType.MOUSE_MOVE,
+            normalizedPoint=NormalizedPoint(x=0.5, y=0.5),
         )
 
-        result_event = mouseEventForInjection_build(
-            mouse_event=mouse_event,
-            display_manager=display_backend,
-            software_cursor=software_cursor,
+        resultEvent = mouseEventForInjection_build(
+            mouseEvent=mouseEvent,
+            displayManager=displayBackend,
+            softwareCursor=softwareCursor,
         )
 
-        assert result_event is not None
-        assert result_event.position is not None
-        assert result_event.position.x == 960
-        assert result_event.position.y == 540
-        assert display_backend.cursor_show_calls == 1
-        assert display_backend.cursor_hide_calls == 0
-        assert software_cursor.show_calls == 1
-        assert software_cursor.hide_calls == 0
-        assert software_cursor.moves == [(960, 540)]
+        assert resultEvent is not None
+        assert resultEvent.position is not None
+        assert resultEvent.position.x == 960
+        assert resultEvent.position.y == 540
+        assert displayBackend.cursorShowCalls == 1
+        assert displayBackend.cursorHideCalls == 0
+        assert softwareCursor.showCalls == 1
+        assert softwareCursor.hideCalls == 0
+        assert softwareCursor.moves == [(960, 540)]

@@ -69,7 +69,7 @@ class ServerAddressParseProtocol(Protocol):
 class LoggingSetupProtocol(Protocol):
     """Contract for logging setup callback."""
 
-    def __call__(self, level: str, log_format: str, log_file: str | None) -> None:
+    def __call__(self, level: str, logFormat: str, logFile: str | None) -> None:
         """Configure runtime logging for client process."""
         ...
 
@@ -81,8 +81,8 @@ class ServerMessageHandleProtocol(Protocol):
         self,
         message: Message,
         injector: InputInjector | None,
-        display_manager: DisplayBackend | None,
-        software_cursor: SoftwareCursor | None,
+        displayManager: DisplayBackend | None,
+        softwareCursor: SoftwareCursor | None,
     ) -> None:
         """Handle one incoming server message."""
         ...
@@ -115,34 +115,34 @@ class ClientRuntimeResources:
             Loaded client config.
         network:
             Client network transport.
-        event_injector:
+        eventInjector:
             Backend input injector.
-        display_manager:
+        displayManager:
             Backend display manager.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
-        reconnect_enabled:
+        reconnectEnabled:
             Whether automatic reconnect is enabled.
-        client_name:
+        clientName:
             Optional client name.
         host:
             Target server host.
         port:
             Target server port.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
     """
 
     config: Config
     network: ClientNetwork
-    event_injector: InputInjector
-    display_manager: DisplayBackend
-    software_cursor: SoftwareCursor | None
-    reconnect_enabled: bool
-    client_name: str | None
+    eventInjector: InputInjector
+    displayManager: DisplayBackend
+    softwareCursor: SoftwareCursor | None
+    reconnectEnabled: bool
+    clientName: str | None
     host: str
     port: int
-    screen_geometry: Screen
+    screenGeometry: Screen
 
 
 def client_run(
@@ -189,40 +189,40 @@ def runtimeResources_initialize(
     host, port = serverAddressWithConfig_parse(config, callbacks.serverAddress_parse)
     startupConfiguration_log(args, config, host, port, logger)
 
-    backend_options: ClientBackendOptions = backendOptions_resolve(args, config)
-    display_manager, event_injector = clientBackend_create(
-        backend_name=backend_options.backend_name,
-        display_name=config.client.display,
-        wayland_helper=backend_options.wayland_helper,
+    backendOptions: ClientBackendOptions = backendOptions_resolve(args, config)
+    displayManager, eventInjector = clientBackend_create(
+        backendName=backendOptions.backendName,
+        displayName=config.client.display,
+        waylandHelper=backendOptions.waylandHelper,
     )
-    screen_geometry: Screen = displayConnection_establish(display_manager)
-    injectionReadiness_validate(event_injector, display_manager, logger)
+    screenGeometry: Screen = displayConnection_establish(displayManager)
+    injectionReadiness_validate(eventInjector, displayManager, logger)
 
-    software_cursor: SoftwareCursor | None = softwareCursor_create(
+    softwareCursor: SoftwareCursor | None = softwareCursor_create(
         args=args,
-        backend_name=backend_options.backend_name,
-        display_manager=display_manager,
+        backendName=backendOptions.backendName,
+        displayManager=displayManager,
     )
 
     network: ClientNetwork = ClientNetwork(
         host=host,
         port=port,
-        reconnect_enabled=config.client.reconnect.enabled,
-        reconnect_max_attempts=config.client.reconnect.max_attempts,
-        reconnect_delay=config.client.reconnect.delay_seconds,
+        reconnectEnabled=config.client.reconnect.enabled,
+        reconnectMaxAttempts=config.client.reconnect.maxAttempts,
+        reconnectDelay=config.client.reconnect.delaySeconds,
     )
 
     return ClientRuntimeResources(
         config=config,
         network=network,
-        event_injector=event_injector,
-        display_manager=display_manager,
-        software_cursor=software_cursor,
-        reconnect_enabled=config.client.reconnect.enabled,
-        client_name=args.name,
+        eventInjector=eventInjector,
+        displayManager=displayManager,
+        softwareCursor=softwareCursor,
+        reconnectEnabled=config.client.reconnect.enabled,
+        clientName=args.name,
         host=host,
         port=port,
-        screen_geometry=screen_geometry,
+        screenGeometry=screenGeometry,
     )
 
 
@@ -255,26 +255,26 @@ def startupConfiguration_log(
 
 
 def injectionReadiness_validate(
-    event_injector: InputInjector,
-    display_manager: DisplayBackend,
+    eventInjector: InputInjector,
+    displayManager: DisplayBackend,
     logger: LoggerProtocol,
 ) -> None:
     """Validate backend injection readiness before network session start.
 
     Args:
-        event_injector:
+        eventInjector:
             Input injector instance.
-        display_manager:
+        displayManager:
             Display backend instance.
         logger:
             Runtime logger.
     """
-    if event_injector.injectionReady_check():
+    if eventInjector.injectionReady_check():
         logger.info("Input injection ready")
         return
 
     logger.error("Input injection not available for selected backend")
-    display_manager.connection_close()
+    displayManager.connection_close()
     sys.exit(1)
 
 
@@ -295,9 +295,9 @@ def runtimeLoop_run(
     """
     try:
         resources.network.connection_establish(
-            screen_width=resources.screen_geometry.width,
-            screen_height=resources.screen_geometry.height,
-            client_name=resources.client_name,
+            screenWidth=resources.screenGeometry.width,
+            screenHeight=resources.screenGeometry.height,
+            clientName=resources.clientName,
         )
         logger.info("Client running. Press Ctrl+C to stop.")
         messageLoop_run(resources, callbacks, logger)
@@ -309,7 +309,7 @@ def runtimeLoop_run(
         raise
     finally:
         resources.network.connection_close()
-        resources.display_manager.connection_close()
+        resources.displayManager.connection_close()
 
 
 def messageLoop_run(
@@ -329,10 +329,10 @@ def messageLoop_run(
     """
     messageLoopWithComponents_run(
         network=resources.network,
-        event_injector=resources.event_injector,
-        display_manager=resources.display_manager,
-        software_cursor=resources.software_cursor,
-        reconnect_enabled=resources.reconnect_enabled,
+        eventInjector=resources.eventInjector,
+        displayManager=resources.displayManager,
+        softwareCursor=resources.softwareCursor,
+        reconnectEnabled=resources.reconnectEnabled,
         callbacks=callbacks,
         logger=logger,
     )
@@ -340,10 +340,10 @@ def messageLoop_run(
 
 def messageLoopWithComponents_run(
     network: ClientNetwork,
-    event_injector: InputInjector,
-    display_manager: DisplayBackend,
-    software_cursor: SoftwareCursor | None,
-    reconnect_enabled: bool,
+    eventInjector: InputInjector,
+    displayManager: DisplayBackend,
+    softwareCursor: SoftwareCursor | None,
+    reconnectEnabled: bool,
     callbacks: ClientRunCallbacks,
     logger: LoggerProtocol,
 ) -> None:
@@ -352,13 +352,13 @@ def messageLoopWithComponents_run(
     Args:
         network:
             Client network transport.
-        event_injector:
+        eventInjector:
             Input injector.
-        display_manager:
+        displayManager:
             Display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
-        reconnect_enabled:
+        reconnectEnabled:
             Whether automatic reconnect is enabled.
         callbacks:
             Runtime callback bundle.
@@ -369,15 +369,15 @@ def messageLoopWithComponents_run(
         try:
             loopStepWithComponents_process(
                 network=network,
-                event_injector=event_injector,
-                display_manager=display_manager,
-                software_cursor=software_cursor,
+                eventInjector=eventInjector,
+                displayManager=displayManager,
+                softwareCursor=softwareCursor,
                 callbacks=callbacks,
             )
             time.sleep(settings.RECONNECT_CHECK_INTERVAL)
         except ConnectionError as exc:
             logger.error("Connection error: %s", exc)
-            if not reconnect_enabled:
+            if not reconnectEnabled:
                 break
             if network.reconnection_attempt():
                 logger.info("Reconnected successfully")
@@ -397,18 +397,18 @@ def loopStep_process(resources: ClientRuntimeResources, callbacks: ClientRunCall
     """
     loopStepWithComponents_process(
         network=resources.network,
-        event_injector=resources.event_injector,
-        display_manager=resources.display_manager,
-        software_cursor=resources.software_cursor,
+        eventInjector=resources.eventInjector,
+        displayManager=resources.displayManager,
+        softwareCursor=resources.softwareCursor,
         callbacks=callbacks,
     )
 
 
 def loopStepWithComponents_process(
     network: ClientNetwork,
-    event_injector: InputInjector,
-    display_manager: DisplayBackend,
-    software_cursor: SoftwareCursor | None,
+    eventInjector: InputInjector,
+    displayManager: DisplayBackend,
+    softwareCursor: SoftwareCursor | None,
     callbacks: ClientRunCallbacks,
 ) -> None:
     """Process one loop step from explicit components.
@@ -416,11 +416,11 @@ def loopStepWithComponents_process(
     Args:
         network:
             Client network transport.
-        event_injector:
+        eventInjector:
             Input injector.
-        display_manager:
+        displayManager:
             Display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
         callbacks:
             Runtime callback bundle.
@@ -430,7 +430,7 @@ def loopStepWithComponents_process(
     for message in messages:
         callbacks.serverMessage_handle(
             message,
-            event_injector,
-            display_manager,
-            software_cursor,
+            eventInjector,
+            displayManager,
+            softwareCursor,
         )

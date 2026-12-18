@@ -15,17 +15,17 @@ class SoftwareCursor:
     Useful when the OS/Compositor hides the hardware cursor or fails to update it.
     """
 
-    def __init__(self, display_manager, color: str = "red") -> None:
+    def __init__(self, displayManager, color: str = "red") -> None:
         """Initialize software cursor
 
         Args:
-            display_manager: display_manager value.
+            displayManager: displayManager value.
             color: color value.
 
         Returns:
             Result value.
         """
-        self._display_manager = display_manager
+        self._displayManager = displayManager
         self._window = None
         self._width = 20
         self._height = 20
@@ -45,20 +45,20 @@ class SoftwareCursor:
         if self._window:
             return
 
-        display = self._display_manager.display_get()
+        display = self._displayManager.display_get()
         screen = display.screen()
         root = screen.root
 
         # Allocate color
         cmap = screen.default_colormap
         if self._color == "red":
-            bg_color = cmap.alloc_color(65535, 0, 0)
+            bgColor = cmap.alloc_color(65535, 0, 0)
         elif self._color == "green":
-            bg_color = cmap.alloc_color(0, 65535, 0)
+            bgColor = cmap.alloc_color(0, 65535, 0)
         elif self._color == "blue":
-            bg_color = cmap.alloc_color(0, 0, 65535)
+            bgColor = cmap.alloc_color(0, 0, 65535)
         else:
-            bg_color = cmap.alloc_color(65535, 65535, 65535)
+            bgColor = cmap.alloc_color(65535, 65535, 65535)
 
         # Create window
         # override_redirect=True is CRITICAL: it tells the Window Manager (and Sommelier)
@@ -72,7 +72,7 @@ class SoftwareCursor:
             screen.root_depth,
             X.InputOutput,
             X.CopyFromParent,
-            background_pixel=bg_color.pixel,
+            background_pixel=bgColor.pixel,
             override_redirect=True,
         )
 
@@ -151,12 +151,12 @@ class SoftwareCursor:
 
         # Offset the cursor window from the hotspot so it doesn't block clicks
         # The actual click happens at (x,y). We draw the cursor at (x+5, y+5).
-        win_x = x + 5
-        win_y = y + 5
+        winX = x + 5
+        winY = y + 5
 
         # Use configure to move
         # stack_mode=X.Above ensures it stays on top of other windows
-        self._window.configure(x=win_x, y=win_y, stack_mode=X.Above)
+        self._window.configure(x=winX, y=winY, stack_mode=X.Above)
         # No sync() here for performance, rely on periodic event loop sync
 
     def show(self) -> None:

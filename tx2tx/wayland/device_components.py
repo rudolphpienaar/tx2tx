@@ -13,30 +13,26 @@ from evdev import InputDevice, ecodes
 class DeviceRegistry:
     """Discovers and classifies evdev devices for helper usage."""
 
-    def __init__(self, device_paths: list[str] | None) -> None:
+    def __init__(self, devicePaths: list[str] | None) -> None:
         """Initialize and classify input devices.
 
         Args:
-            device_paths: Optional explicit device paths.
+            devicePaths: Optional explicit device paths.
         """
-        self._devices: list[InputDevice] = self._devices_open(device_paths)
-        self._mouse_devices: list[InputDevice] = [
+        self._devices: list[InputDevice] = self._devices_open(devicePaths)
+        self._mouseDevices: list[InputDevice] = [
             device for device in self._devices if self._deviceIsMouse_check(device)
         ]
-        self._keyboard_devices: list[InputDevice] = [
+        self._keyboardDevices: list[InputDevice] = [
             device for device in self._devices if ecodes.EV_KEY in device.capabilities()
         ]
-        self._typing_keyboard_devices: list[InputDevice] = [
-            device
-            for device in self._keyboard_devices
-            if self._deviceIsTypingKeyboard_check(device)
+        self._typingKeyboardDevices: list[InputDevice] = [
+            device for device in self._keyboardDevices if self._deviceIsTypingKeyboard_check(device)
         ]
-        self._mouse_fds: set[int] = {device.fd for device in self._mouse_devices}
-        self._keyboard_fds: set[int] = {device.fd for device in self._keyboard_devices}
-        self._typing_keyboard_fds: set[int] = {
-            device.fd for device in self._typing_keyboard_devices
-        }
-        self._path_by_fd: dict[int, str] = {device.fd: device.path for device in self._devices}
+        self._mouseFds: set[int] = {device.fd for device in self._mouseDevices}
+        self._keyboardFds: set[int] = {device.fd for device in self._keyboardDevices}
+        self._typingKeyboardFds: set[int] = {device.fd for device in self._typingKeyboardDevices}
+        self._pathByFd: dict[int, str] = {device.fd: device.path for device in self._devices}
 
     def devices_all(self) -> list[InputDevice]:
         """Return all tracked devices."""
@@ -44,23 +40,23 @@ class DeviceRegistry:
 
     def devices_mouse(self) -> list[InputDevice]:
         """Return pointer-class devices."""
-        return self._mouse_devices
+        return self._mouseDevices
 
     def devices_keyboard(self) -> list[InputDevice]:
         """Return keyboard-class devices."""
-        return self._keyboard_devices
+        return self._keyboardDevices
 
     def mouseFds_get(self) -> set[int]:
         """Return mouse device file descriptors."""
-        return self._mouse_fds
+        return self._mouseFds
 
     def keyboardFds_get(self) -> set[int]:
         """Return keyboard device file descriptors."""
-        return self._keyboard_fds
+        return self._keyboardFds
 
     def typingKeyboardFds_get(self) -> set[int]:
         """Return typing-keyboard device file descriptors."""
-        return self._typing_keyboard_fds
+        return self._typingKeyboardFds
 
     def pathForFd_get(self, fd: int) -> str:
         """Resolve device path for fd.
@@ -71,26 +67,26 @@ class DeviceRegistry:
         Returns:
             Device path or 'unknown'.
         """
-        return self._path_by_fd.get(fd, "unknown")
+        return self._pathByFd.get(fd, "unknown")
 
-    def _devices_open(self, device_paths: list[str] | None) -> list[InputDevice]:
+    def _devices_open(self, devicePaths: list[str] | None) -> list[InputDevice]:
         """Open evdev devices.
 
         Args:
-            device_paths: Optional explicit device paths.
+            devicePaths: Optional explicit device paths.
 
         Returns:
             Opened devices.
         """
         paths: list[str]
-        if device_paths is None:
+        if devicePaths is None:
             paths = [
                 os.path.join("/dev/input", entry)
                 for entry in os.listdir("/dev/input")
                 if entry.startswith("event")
             ]
         else:
-            paths = device_paths
+            paths = devicePaths
 
         devices: list[InputDevice] = []
         for path in paths:
@@ -110,11 +106,11 @@ class DeviceRegistry:
             True when device has pointer characteristics.
         """
         capabilities: dict[int, Any] = device.capabilities()
-        rel_caps = capabilities.get(ecodes.EV_REL, [])
-        if ecodes.REL_X in rel_caps or ecodes.REL_Y in rel_caps:
+        relCaps = capabilities.get(ecodes.EV_REL, [])
+        if ecodes.REL_X in relCaps or ecodes.REL_Y in relCaps:
             return True
-        key_caps = capabilities.get(ecodes.EV_KEY, [])
-        return ecodes.BTN_LEFT in key_caps or ecodes.BTN_RIGHT in key_caps
+        keyCaps = capabilities.get(ecodes.EV_KEY, [])
+        return ecodes.BTN_LEFT in keyCaps or ecodes.BTN_RIGHT in keyCaps
 
     def _deviceIsTypingKeyboard_check(self, device: InputDevice) -> bool:
         """Determine whether device is a typing keyboard.
@@ -126,8 +122,8 @@ class DeviceRegistry:
             True when the device exposes alphanumeric typing keys.
         """
         capabilities: dict[int, Any] = device.capabilities()
-        key_caps = capabilities.get(ecodes.EV_KEY, [])
-        return ecodes.KEY_A in key_caps and ecodes.KEY_ENTER in key_caps
+        keyCaps = capabilities.get(ecodes.EV_KEY, [])
+        return ecodes.KEY_A in keyCaps and ecodes.KEY_ENTER in keyCaps
 
 
 class GrabRefCounter:
@@ -140,7 +136,7 @@ class GrabRefCounter:
             registry: Device registry.
         """
         self._registry: DeviceRegistry = registry
-        self._refcount_by_fd: dict[int, int] = {}
+        self._refcountByFd: dict[int, int] = {}
 
     def grab_apply(self, device: InputDevice) -> tuple[str, str]:
         """Apply refcounted grab.
@@ -149,17 +145,17 @@ class GrabRefCounter:
             device: Device to grab.
 
         Returns:
-            Tuple of (status, device_path).
+            Tuple of (status, devicePath).
         """
         fd: int = device.fd
         path: str = self._registry.pathForFd_get(fd)
-        current_count: int = self._refcount_by_fd.get(fd, 0)
-        if current_count > 0:
-            self._refcount_by_fd[fd] = current_count + 1
+        currentCount: int = self._refcountByFd.get(fd, 0)
+        if currentCount > 0:
+            self._refcountByFd[fd] = currentCount + 1
             return "already_grabbed", path
         try:
             device.grab()
-            self._refcount_by_fd[fd] = 1
+            self._refcountByFd[fd] = 1
             return "grabbed", path
         except Exception:
             return "failed", path
@@ -171,24 +167,24 @@ class GrabRefCounter:
             device: Device to ungrab.
 
         Returns:
-            Tuple of (status, device_path).
+            Tuple of (status, devicePath).
         """
         fd: int = device.fd
         path: str = self._registry.pathForFd_get(fd)
-        current_count: int = self._refcount_by_fd.get(fd, 0)
-        if current_count <= 0:
+        currentCount: int = self._refcountByFd.get(fd, 0)
+        if currentCount <= 0:
             return "failed", path
-        if current_count > 1:
-            self._refcount_by_fd[fd] = current_count - 1
+        if currentCount > 1:
+            self._refcountByFd[fd] = currentCount - 1
             return "deferred", path
         try:
             device.ungrab()
-            self._refcount_by_fd.pop(fd, None)
+            self._refcountByFd.pop(fd, None)
             return "released", path
         except Exception:
             # Recover from stale userspace state: if kernel ungrab fails,
             # drop local refcount so future grab attempts re-issue a real grab.
-            self._refcount_by_fd.pop(fd, None)
+            self._refcountByFd.pop(fd, None)
             return "failed", path
 
     def grabbed_check(self, fd: int) -> bool:
@@ -200,16 +196,16 @@ class GrabRefCounter:
         Returns:
             True when refcount indicates an active grab.
         """
-        return self._refcount_by_fd.get(fd, 0) > 0
+        return self._refcountByFd.get(fd, 0) > 0
 
 
 class InputEventQueue:
     """Thread-safe queue of helper event payloads."""
 
-    def __init__(self, max_events: int = 8192) -> None:
+    def __init__(self, maxEvents: int = 8192) -> None:
         """Initialize queue."""
         self._lock: threading.Lock = threading.Lock()
-        self._events: deque[dict[str, Any]] = deque(maxlen=max_events)
+        self._events: deque[dict[str, Any]] = deque(maxlen=maxEvents)
 
     def event_add(self, payload: dict[str, Any]) -> None:
         """Append an event payload.

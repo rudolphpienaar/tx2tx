@@ -37,136 +37,136 @@ _KEYBOARD_RESYNC_KEYCODE_FALLBACKS: set[int] = {45}
 
 def keyEventMatchesJumpToken_check(
     event: KeyEvent,
-    expected_keysym: int,
-    alt_keysyms: set[int],
-    fallback_keycodes: set[int],
+    expectedKeysym: int,
+    altKeysyms: set[int],
+    fallbackKeycodes: set[int],
 ) -> bool:
     """Check whether one key event matches configured jump token.
 
     Args:
         event:
             Key event under evaluation.
-        expected_keysym:
+        expectedKeysym:
             Primary keysym configured for token.
-        alt_keysyms:
+        altKeysyms:
             Alternate accepted keysyms.
-        fallback_keycodes:
+        fallbackKeycodes:
             Accepted fallback keycodes.
 
     Returns:
         `True` when event matches token.
     """
-    if event.keysym is not None and event.keysym == expected_keysym:
+    if event.keysym is not None and event.keysym == expectedKeysym:
         return True
-    if event.keysym is not None and event.keysym in alt_keysyms:
+    if event.keysym is not None and event.keysym in altKeysyms:
         return True
-    if event.keycode in fallback_keycodes:
+    if event.keycode in fallbackKeycodes:
         return True
     return False
 
 
 def jumpHotkeyEvents_process(
-    input_events: list[InputEvent],
-    modifier_state: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol,
+    inputEvents: list[InputEvent],
+    modifierState: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
     """Process jump-hotkey prefix/action sequence for one input batch.
 
     Args:
-        input_events:
+        inputEvents:
             Captured input events for current poll iteration.
-        modifier_state:
+        modifierState:
             Fallback modifier mask when event state is missing.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
-        runtime_state:
+        runtimeState:
             Mutable runtime state storing hotkey sequence state.
         logger:
             Logger used for hotkey telemetry.
 
     Returns:
-        Tuple of `(filtered_events, action_or_none)`.
+        Tuple of `(filteredEvents, action_or_none)`.
     """
-    if not jump_hotkey.enabled:
-        return input_events, None
+    if not jumpHotkey.enabled:
+        return inputEvents, None
 
-    _jumpHotkeyArmExpiry_apply(runtime_state)
+    _jumpHotkeyArmExpiry_apply(runtimeState)
 
-    filtered_events: list[InputEvent] = []
+    filteredEvents: list[InputEvent] = []
     action: JumpHotkeyAction | None = None
     now: float = time.time()
 
-    for input_event in input_events:
-        if not isinstance(input_event, KeyEvent):
-            filtered_events.append(input_event)
+    for inputEvent in inputEvents:
+        if not isinstance(inputEvent, KeyEvent):
+            filteredEvents.append(inputEvent)
             continue
 
-        key_event: KeyEvent = input_event
-        if key_event.event_type == EventType.KEY_RELEASE:
-            event_consumed, resolved_action = _keyRelease_process(
-                key_event=key_event,
-                jump_hotkey=jump_hotkey,
-                runtime_state=runtime_state,
+        keyEvent: KeyEvent = inputEvent
+        if keyEvent.eventType == EventType.KEY_RELEASE:
+            eventConsumed, resolvedAction = _keyRelease_process(
+                keyEvent=keyEvent,
+                jumpHotkey=jumpHotkey,
+                runtimeState=runtimeState,
                 now=now,
                 logger=logger,
             )
-            if resolved_action is not None:
-                action = resolved_action
-            if event_consumed:
+            if resolvedAction is not None:
+                action = resolvedAction
+            if eventConsumed:
                 continue
-            filtered_events.append(key_event)
+            filteredEvents.append(keyEvent)
             continue
 
-        if key_event.event_type != EventType.KEY_PRESS:
-            filtered_events.append(key_event)
+        if keyEvent.eventType != EventType.KEY_PRESS:
+            filteredEvents.append(keyEvent)
             continue
 
-        key_press_consumed: bool = _keyPress_process(
-            key_event=key_event,
-            modifier_state=modifier_state,
-            jump_hotkey=jump_hotkey,
-            runtime_state=runtime_state,
+        keyPressConsumed: bool = _keyPress_process(
+            keyEvent=keyEvent,
+            modifierState=modifierState,
+            jumpHotkey=jumpHotkey,
+            runtimeState=runtimeState,
             now=now,
             logger=logger,
         )
-        if key_press_consumed:
+        if keyPressConsumed:
             continue
-        filtered_events.append(key_event)
+        filteredEvents.append(keyEvent)
 
-    return filtered_events, action
+    return filteredEvents, action
 
 
-def _jumpHotkeyArmExpiry_apply(runtime_state: RuntimeStateProtocol) -> None:
+def _jumpHotkeyArmExpiry_apply(runtimeState: RuntimeStateProtocol) -> None:
     """Expire armed jump-hotkey window when timeout elapsed.
 
     Args:
-        runtime_state:
+        runtimeState:
             Mutable runtime state storing jump-hotkey sequence fields.
     """
     now: float = time.time()
-    if now <= runtime_state.jump_hotkey_armed_until:
+    if now <= runtimeState.jumpHotkeyArmedUntil:
         return
-    runtime_state.jump_hotkey_armed_until = 0.0
-    runtime_state.jump_hotkey_pending_target_context = None
+    runtimeState.jumpHotkeyArmedUntil = 0.0
+    runtimeState.jumpHotkeyPendingTargetContext = None
 
 
 def _keyRelease_process(
-    key_event: KeyEvent,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol,
+    keyEvent: KeyEvent,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol,
     now: float,
     logger: LoggerProtocol,
 ) -> tuple[bool, JumpHotkeyAction | None]:
     """Process one key-release event for jump-hotkey state machine.
 
     Args:
-        key_event:
+        keyEvent:
             Key-release event.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
         now:
             Current monotonic wall-clock timestamp.
@@ -174,48 +174,48 @@ def _keyRelease_process(
             Logger used for hotkey telemetry.
 
     Returns:
-        Tuple `(event_consumed, resolved_action)`.
+        Tuple `(eventConsumed, resolvedAction)`.
     """
-    resolved_target_context: ScreenContext | None = _releaseContext_resolve(
-        key_event,
-        jump_hotkey,
+    resolvedTargetContext: ScreenContext | None = _releaseContext_resolve(
+        keyEvent,
+        jumpHotkey,
     )
-    if _pendingReleaseMatches_check(resolved_target_context, runtime_state, now):
-        assert resolved_target_context is not None
-        runtime_state.jump_hotkey_armed_until = 0.0
-        runtime_state.jump_hotkey_pending_target_context = None
-        logger.info("[HOTKEY] Action captured: %s", resolved_target_context.value.upper())
-        return True, resolved_target_context
-    if _keyboardResyncReleaseMatches_check(key_event, runtime_state, now):
-        runtime_state.jump_hotkey_armed_until = 0.0
-        runtime_state.jump_hotkey_pending_target_context = None
+    if _pendingReleaseMatches_check(resolvedTargetContext, runtimeState, now):
+        assert resolvedTargetContext is not None
+        runtimeState.jumpHotkeyArmedUntil = 0.0
+        runtimeState.jumpHotkeyPendingTargetContext = None
+        logger.info("[HOTKEY] Action captured: %s", resolvedTargetContext.value.upper())
+        return True, resolvedTargetContext
+    if _keyboardResyncReleaseMatches_check(keyEvent, runtimeState, now):
+        runtimeState.jumpHotkeyArmedUntil = 0.0
+        runtimeState.jumpHotkeyPendingTargetContext = None
         logger.info("[HOTKEY] Action captured: KEYBOARD_RESYNC")
         return True, _KEYBOARD_RESYNC_ACTION
 
-    if _swallowedRelease_apply(key_event, runtime_state):
+    if _swallowedRelease_apply(keyEvent, runtimeState):
         return True, None
 
     return False, None
 
 
 def _keyPress_process(
-    key_event: KeyEvent,
-    modifier_state: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol,
+    keyEvent: KeyEvent,
+    modifierState: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol,
     now: float,
     logger: LoggerProtocol,
 ) -> bool:
     """Process one key-press event for jump-hotkey state machine.
 
     Args:
-        key_event:
+        keyEvent:
             Key-press event.
-        modifier_state:
+        modifierState:
             Fallback modifier state.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
         now:
             Current wall-clock timestamp.
@@ -225,78 +225,78 @@ def _keyPress_process(
     Returns:
         `True` when event is consumed by jump-hotkey flow.
     """
-    if _prefixPressMatches_check(key_event, modifier_state, jump_hotkey):
-        runtime_state.jump_hotkey_armed_until = now + jump_hotkey.timeout_seconds
-        runtime_state.jump_hotkey_pending_target_context = None
-        _keysymSwallow_add(key_event.keysym, runtime_state)
+    if _prefixPressMatches_check(keyEvent, modifierState, jumpHotkey):
+        runtimeState.jumpHotkeyArmedUntil = now + jumpHotkey.timeoutSeconds
+        runtimeState.jumpHotkeyPendingTargetContext = None
+        _keysymSwallow_add(keyEvent.keysym, runtimeState)
         logger.info("[HOTKEY] Prefix captured")
         return True
 
-    if now > runtime_state.jump_hotkey_armed_until:
+    if now > runtimeState.jumpHotkeyArmedUntil:
         return False
 
-    pressed_context: ScreenContext | None = _pressedContext_resolve(key_event, jump_hotkey)
-    if pressed_context is not None:
-        runtime_state.jump_hotkey_pending_target_context = pressed_context
-    _keysymSwallow_add(key_event.keysym, runtime_state)
+    pressedContext: ScreenContext | None = _pressedContext_resolve(keyEvent, jumpHotkey)
+    if pressedContext is not None:
+        runtimeState.jumpHotkeyPendingTargetContext = pressedContext
+    _keysymSwallow_add(keyEvent.keysym, runtimeState)
     return True
 
 
 def _releaseContext_resolve(
-    key_event: KeyEvent,
-    jump_hotkey: JumpHotkeyConfigProtocol,
+    keyEvent: KeyEvent,
+    jumpHotkey: JumpHotkeyConfigProtocol,
 ) -> ScreenContext | None:
     """Resolve target context from action key release event.
 
     Args:
-        key_event:
+        keyEvent:
             Key-release event.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
 
     Returns:
         Resolved target context or `None`.
     """
-    if key_event.keysym is not None and key_event.keysym in jump_hotkey.action_keysyms_to_context:
-        return jump_hotkey.action_keysyms_to_context[key_event.keysym]
-    if key_event.keycode in jump_hotkey.action_keycodes_to_context:
-        return jump_hotkey.action_keycodes_to_context[key_event.keycode]
+    if keyEvent.keysym is not None and keyEvent.keysym in jumpHotkey.actionKeysymsToContext:
+        return jumpHotkey.actionKeysymsToContext[keyEvent.keysym]
+    if keyEvent.keycode in jumpHotkey.actionKeycodesToContext:
+        return jumpHotkey.actionKeycodesToContext[keyEvent.keycode]
     return None
 
 
 def _pressedContext_resolve(
-    key_event: KeyEvent,
-    jump_hotkey: JumpHotkeyConfigProtocol,
+    keyEvent: KeyEvent,
+    jumpHotkey: JumpHotkeyConfigProtocol,
 ) -> ScreenContext | None:
     """Resolve target context from action key press event.
 
     Args:
-        key_event:
+        keyEvent:
             Key-press event.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
 
     Returns:
         Resolved target context or `None`.
     """
-    if key_event.keysym is not None and key_event.keysym in jump_hotkey.action_keysyms_to_context:
-        return jump_hotkey.action_keysyms_to_context[key_event.keysym]
-    if key_event.keycode in jump_hotkey.action_keycodes_to_context:
-        return jump_hotkey.action_keycodes_to_context[key_event.keycode]
+    if keyEvent.keysym is not None and keyEvent.keysym in jumpHotkey.actionKeysymsToContext:
+        return jumpHotkey.actionKeysymsToContext[keyEvent.keysym]
+    if keyEvent.keycode in jumpHotkey.actionKeycodesToContext:
+        return jumpHotkey.actionKeycodesToContext[keyEvent.keycode]
     return None
 
 
 def _pendingReleaseMatches_check(
-    resolved_target_context: ScreenContext | None,
-    runtime_state: RuntimeStateProtocol,
+    resolvedTargetContext: ScreenContext | None,
+    runtimeState: RuntimeStateProtocol,
     now: float,
 ) -> bool:
     """Check whether released action matches pending armed context.
 
     Args:
-        resolved_target_context:
+        resolvedTargetContext:
             Context resolved from current release event.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
         now:
             Current wall-clock timestamp.
@@ -304,26 +304,26 @@ def _pendingReleaseMatches_check(
     Returns:
         `True` when release completes armed jump sequence.
     """
-    if now > runtime_state.jump_hotkey_armed_until:
+    if now > runtimeState.jumpHotkeyArmedUntil:
         return False
-    if runtime_state.jump_hotkey_pending_target_context is None:
+    if runtimeState.jumpHotkeyPendingTargetContext is None:
         return False
-    if resolved_target_context is None:
+    if resolvedTargetContext is None:
         return False
-    return resolved_target_context == runtime_state.jump_hotkey_pending_target_context
+    return resolvedTargetContext == runtimeState.jumpHotkeyPendingTargetContext
 
 
 def _keyboardResyncReleaseMatches_check(
-    key_event: KeyEvent,
-    runtime_state: RuntimeStateProtocol,
+    keyEvent: KeyEvent,
+    runtimeState: RuntimeStateProtocol,
     now: float,
 ) -> bool:
     """Check whether release resolves keyboard re-sync jump action.
 
     Args:
-        key_event:
+        keyEvent:
             Candidate key-release event.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
         now:
             Current wall-clock timestamp.
@@ -331,80 +331,80 @@ def _keyboardResyncReleaseMatches_check(
     Returns:
         `True` when event resolves keyboard re-sync action.
     """
-    if now > runtime_state.jump_hotkey_armed_until:
+    if now > runtimeState.jumpHotkeyArmedUntil:
         return False
     return keyEventMatchesJumpToken_check(
-        event=key_event,
-        expected_keysym=_KEYBOARD_RESYNC_KEYSYM_LOWER,
-        alt_keysyms={_KEYBOARD_RESYNC_KEYSYM_UPPER},
-        fallback_keycodes=_KEYBOARD_RESYNC_KEYCODE_FALLBACKS,
+        event=keyEvent,
+        expectedKeysym=_KEYBOARD_RESYNC_KEYSYM_LOWER,
+        altKeysyms={_KEYBOARD_RESYNC_KEYSYM_UPPER},
+        fallbackKeycodes=_KEYBOARD_RESYNC_KEYCODE_FALLBACKS,
     )
 
 
 def _prefixPressMatches_check(
-    key_event: KeyEvent,
-    modifier_state: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
+    keyEvent: KeyEvent,
+    modifierState: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
 ) -> bool:
     """Check whether key press matches configured jump prefix.
 
     Args:
-        key_event:
+        keyEvent:
             Key-press event.
-        modifier_state:
+        modifierState:
             Fallback modifier state.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey configuration.
 
     Returns:
         `True` when event is recognized as prefix press.
     """
-    event_state: int = key_event.state if key_event.state is not None else modifier_state
-    prefix_token_matches: bool = keyEventMatchesJumpToken_check(
-        event=key_event,
-        expected_keysym=jump_hotkey.prefix_keysym,
-        alt_keysyms=jump_hotkey.prefix_alt_keysyms,
-        fallback_keycodes=jump_hotkey.prefix_keycodes,
+    eventState: int = keyEvent.state if keyEvent.state is not None else modifierState
+    prefixTokenMatches: bool = keyEventMatchesJumpToken_check(
+        event=keyEvent,
+        expectedKeysym=jumpHotkey.prefixKeysym,
+        altKeysyms=jumpHotkey.prefixAltKeysyms,
+        fallbackKeycodes=jumpHotkey.prefixKeycodes,
     )
-    if not prefix_token_matches:
+    if not prefixTokenMatches:
         return False
-    if jump_hotkey.prefix_modifier_mask == 0:
+    if jumpHotkey.prefixModifierMask == 0:
         return True
-    return (event_state & jump_hotkey.prefix_modifier_mask) == jump_hotkey.prefix_modifier_mask
+    return (eventState & jumpHotkey.prefixModifierMask) == jumpHotkey.prefixModifierMask
 
 
 def _swallowedRelease_apply(
-    key_event: KeyEvent,
-    runtime_state: RuntimeStateProtocol,
+    keyEvent: KeyEvent,
+    runtimeState: RuntimeStateProtocol,
 ) -> bool:
     """Consume release events for previously swallowed keysyms.
 
     Args:
-        key_event:
+        keyEvent:
             Key-release event.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
 
     Returns:
         `True` when event is consumed.
     """
-    if key_event.keysym is None:
+    if keyEvent.keysym is None:
         return False
-    if key_event.keysym not in runtime_state.jump_hotkey_swallow_keysyms:
+    if keyEvent.keysym not in runtimeState.jumpHotkeySwallowKeysyms:
         return False
-    runtime_state.jump_hotkey_swallow_keysyms.discard(key_event.keysym)
+    runtimeState.jumpHotkeySwallowKeysyms.discard(keyEvent.keysym)
     return True
 
 
-def _keysymSwallow_add(keysym: int | None, runtime_state: RuntimeStateProtocol) -> None:
+def _keysymSwallow_add(keysym: int | None, runtimeState: RuntimeStateProtocol) -> None:
     """Track keysym for swallow-on-release behavior.
 
     Args:
         keysym:
             Keysym to swallow on release.
-        runtime_state:
+        runtimeState:
             Mutable runtime state.
     """
     if keysym is None:
         return
-    runtime_state.jump_hotkey_swallow_keysyms.add(keysym)
+    runtimeState.jumpHotkeySwallowKeysyms.add(keysym)

@@ -99,11 +99,11 @@ def serverAddress_parse(server: str) -> tuple[str, int]:
         raise ValueError("Server address must be in format host:port")
 
     host: str
-    port_str: str
-    host, port_str = server.rsplit(":", 1)
+    portStr: str
+    host, portStr = server.rsplit(":", 1)
     try:
-        port: int = int(port_str)
+        port: int = int(portStr)
     except ValueError as exc:
-        raise ValueError(f"Invalid port number: {port_str}") from exc
+        raise ValueError(f"Invalid port number: {portStr}") from exc
 
     return host, port

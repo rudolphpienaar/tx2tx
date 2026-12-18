@@ -10,7 +10,7 @@ import argparse
 import logging
 from typing import TYPE_CHECKING
 
-from tx2tx.client.client_cli import arguments_parse as _arguments_parse
+from tx2tx.client.client_cli import arguments_parse as _argumentsParse
 from tx2tx.client.client_cli import serverAddress_parse as _serverAddress_parse
 from tx2tx.client.client_dispatch import keyMessage_handle as _keyMessage_handle
 from tx2tx.client.client_dispatch import (
@@ -18,9 +18,9 @@ from tx2tx.client.client_dispatch import (
 )
 from tx2tx.client.client_dispatch import mouseMessage_handle as _mouseMessage_handle
 from tx2tx.client.client_dispatch import serverMessage_handle as _serverMessage_handle
-from tx2tx.client.client_logging import logging_setup as _logging_setup
+from tx2tx.client.client_logging import logging_setup as _loggingSetup
 from tx2tx.client.client_runtime_coordinator import ClientRunCallbacks
-from tx2tx.client.client_runtime_coordinator import client_run as _client_run
+from tx2tx.client.client_runtime_coordinator import client_run as _clientRun
 from tx2tx.client.client_runtime_coordinator import (
     messageLoopWithComponents_run as _messageLoopWithComponents_run,
 )
@@ -54,7 +54,7 @@ def arguments_parse() -> argparse.Namespace:
     Returns:
         Parsed client CLI namespace.
     """
-    return _arguments_parse()
+    return _argumentsParse()
 
 
 def serverAddress_parse(server: str) -> tuple[str, int]:
@@ -70,25 +70,25 @@ def serverAddress_parse(server: str) -> tuple[str, int]:
     return _serverAddress_parse(server)
 
 
-def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
+def logging_setup(level: str, logFormat: str, logFile: str | None) -> None:
     """Compatibility wrapper for client logging setup.
 
     Args:
         level:
             Log level name.
-        log_format:
+        logFormat:
             Base logging format string.
-        log_file:
+        logFile:
             Optional log-file path.
     """
-    _logging_setup(level, log_format, log_file)
+    _loggingSetup(level, logFormat, logFile)
 
 
 def serverMessage_handle(
     message: Message,
     injector: InputInjector | None = None,
-    display_manager: DisplayBackend | None = None,
-    software_cursor: SoftwareCursor | None = None,
+    displayManager: DisplayBackend | None = None,
+    softwareCursor: SoftwareCursor | None = None,
 ) -> None:
     """Compatibility wrapper for server message dispatch.
 
@@ -97,19 +97,19 @@ def serverMessage_handle(
             Incoming protocol message.
         injector:
             Optional input injector.
-        display_manager:
+        displayManager:
             Optional display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
     """
-    _serverMessage_handle(message, injector, display_manager, software_cursor)
+    _serverMessage_handle(message, injector, displayManager, softwareCursor)
 
 
 def mouseMessage_handle(
     message: Message,
     injector: InputInjector | None,
-    display_manager: DisplayBackend | None,
-    software_cursor: SoftwareCursor | None,
+    displayManager: DisplayBackend | None,
+    softwareCursor: SoftwareCursor | None,
 ) -> None:
     """Compatibility wrapper for mouse message handling.
 
@@ -118,33 +118,33 @@ def mouseMessage_handle(
             Incoming protocol message.
         injector:
             Optional input injector.
-        display_manager:
+        displayManager:
             Optional display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
     """
-    _mouseMessage_handle(message, injector, display_manager, software_cursor)
+    _mouseMessage_handle(message, injector, displayManager, softwareCursor)
 
 
 def mouseEventForInjection_build(
-    mouse_event: MouseEvent,
-    display_manager: DisplayBackend,
-    software_cursor: SoftwareCursor | None,
+    mouseEvent: MouseEvent,
+    displayManager: DisplayBackend,
+    softwareCursor: SoftwareCursor | None,
 ) -> MouseEvent | None:
     """Compatibility wrapper for mouse event normalization policy.
 
     Args:
-        mouse_event:
+        mouseEvent:
             Incoming protocol mouse event.
-        display_manager:
+        displayManager:
             Local display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
 
     Returns:
         Injection-ready mouse event, or `None`.
     """
-    return _mouseEventForInjection_build(mouse_event, display_manager, software_cursor)
+    return _mouseEventForInjection_build(mouseEvent, displayManager, softwareCursor)
 
 
 def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
@@ -171,28 +171,28 @@ def client_run(args: argparse.Namespace) -> None:
         logging_setup=logging_setup,
         serverMessage_handle=serverMessage_handle,
     )
-    _client_run(args=args, callbacks=callbacks, logger=logger)
+    _clientRun(args=args, callbacks=callbacks, logger=logger)
 
 
 def messageLoop_run(
     network: ClientNetwork,
-    event_injector: InputInjector,
-    display_manager: DisplayBackend,
-    software_cursor: SoftwareCursor | None,
-    reconnect_enabled: bool,
+    eventInjector: InputInjector,
+    displayManager: DisplayBackend,
+    softwareCursor: SoftwareCursor | None,
+    reconnectEnabled: bool,
 ) -> None:
     """Compatibility wrapper for legacy message-loop signature.
 
     Args:
         network:
             Client network transport.
-        event_injector:
+        eventInjector:
             Input injector.
-        display_manager:
+        displayManager:
             Display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
-        reconnect_enabled:
+        reconnectEnabled:
             Reconnect policy flag.
     """
     callbacks: ClientRunCallbacks = ClientRunCallbacks(
@@ -202,10 +202,10 @@ def messageLoop_run(
     )
     _messageLoopWithComponents_run(
         network=network,
-        event_injector=event_injector,
-        display_manager=display_manager,
-        software_cursor=software_cursor,
-        reconnect_enabled=reconnect_enabled,
+        eventInjector=eventInjector,
+        displayManager=displayManager,
+        softwareCursor=softwareCursor,
+        reconnectEnabled=reconnectEnabled,
         callbacks=callbacks,
         logger=logger,
     )

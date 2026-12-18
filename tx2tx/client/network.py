@@ -30,9 +30,9 @@ class ClientNetwork:
         self,
         host: str,
         port: int,
-        reconnect_enabled: bool = True,
-        reconnect_max_attempts: int = 5,
-        reconnect_delay: float = 2.0,
+        reconnectEnabled: bool = True,
+        reconnectMaxAttempts: int = 5,
+        reconnectDelay: float = 2.0,
     ) -> None:
         """Initialize client network transport configuration.
 
@@ -41,79 +41,79 @@ class ClientNetwork:
                 Server host.
             port:
                 Server port.
-            reconnect_enabled:
+            reconnectEnabled:
                 Whether reconnect attempts are enabled.
-            reconnect_max_attempts:
+            reconnectMaxAttempts:
                 Maximum reconnect attempt count.
-            reconnect_delay:
+            reconnectDelay:
                 Delay between reconnect attempts in seconds.
         """
         self.host: str = host
         self.port: int = port
-        self.reconnect_enabled: bool = reconnect_enabled
-        self.reconnect_max_attempts: int = reconnect_max_attempts
-        self.reconnect_delay: float = reconnect_delay
+        self.reconnectEnabled: bool = reconnectEnabled
+        self.reconnectMaxAttempts: int = reconnectMaxAttempts
+        self.reconnectDelay: float = reconnectDelay
 
         self.socket: socket.socket | None = None
         self.buffer: str = ""
-        self.is_connected: bool = False
-        self.reconnect_attempts: int = 0
+        self.isConnected: bool = False
+        self.reconnectAttempts: int = 0
 
-        self._hello_screen_width: int | None = None
-        self._hello_screen_height: int | None = None
-        self._hello_client_name: str | None = None
+        self._helloScreenWidth: int | None = None
+        self._helloScreenHeight: int | None = None
+        self._helloClientName: str | None = None
 
     def connection_establish(
         self,
-        screen_width: int | None = None,
-        screen_height: int | None = None,
-        client_name: str | None = None,
+        screenWidth: int | None = None,
+        screenHeight: int | None = None,
+        clientName: str | None = None,
     ) -> None:
         """Establish server connection and send client hello.
 
         Args:
-            screen_width:
+            screenWidth:
                 Optional local screen width reported in hello.
-            screen_height:
+            screenHeight:
                 Optional local screen height reported in hello.
-            client_name:
+            clientName:
                 Optional client name reported in hello.
 
         Raises:
             ConnectionError:
                 Raised when all connection attempts fail.
         """
-        self.helloMetadata_store(screen_width, screen_height, client_name)
+        self.helloMetadata_store(screenWidth, screenHeight, clientName)
         while self.reconnectAttempts_available():
             if self.connectionAttempt_try():
                 return
         raise ConnectionError(
             f"Failed to connect to {self.host}:{self.port} after "
-            f"{self.reconnect_max_attempts} attempts"
+            f"{self.reconnectMaxAttempts} attempts"
         )
 
     def helloMetadata_store(
         self,
-        screen_width: int | None,
-        screen_height: int | None,
-        client_name: str | None,
+        screenWidth: int | None,
+        screenHeight: int | None,
+        clientName: str | None,
     ) -> None:
         """Persist hello metadata for initial connect and future reconnects.
 
         Args:
-            screen_width:
+            screenWidth:
                 Optional screen width.
-            screen_height:
+            screenHeight:
                 Optional screen height.
-            client_name:
+            clientName:
                 Optional client name.
         """
-        if screen_width is not None:
-            self._hello_screen_width = screen_width
-        if screen_height is not None:
-            self._hello_screen_height = screen_height
-        if client_name is not None:
-            self._hello_client_name = client_name
+        if screenWidth is not None:
+            self._helloScreenWidth = screenWidth
+        if screenHeight is not None:
+            self._helloScreenHeight = screenHeight
+        if clientName is not None:
+            self._helloClientName = clientName
 
     def reconnectAttempts_available(self) -> bool:
         """Check whether another connect attempt is available.
@@ -121,7 +121,7 @@ class ClientNetwork:
         Returns:
             `True` when attempts remain, else `False`.
         """
-        return self.reconnect_attempts < self.reconnect_max_attempts
+        return self.reconnectAttempts < self.reconnectMaxAttempts
 
     def connectionAttempt_try(self) -> bool:
         """Attempt one connect+hello sequence.
@@ -133,8 +133,8 @@ class ClientNetwork:
             self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.socket.connect((self.host, self.port))
             self.socket.setblocking(False)
-            self.is_connected = True
-            self.reconnect_attempts = 0
+            self.isConnected = True
+            self.reconnectAttempts = 0
             logger.info("Connected to server %s:%s", self.host, self.port)
             self.helloMessage_send()
             return True
@@ -149,12 +149,12 @@ class ClientNetwork:
             ConnectionError:
                 Raised when message write fails.
         """
-        hello_msg: Message = MessageBuilder.helloMessage_create(
-            screen_width=self._hello_screen_width,
-            screen_height=self._hello_screen_height,
-            client_name=self._hello_client_name,
+        helloMsg: Message = MessageBuilder.helloMessage_create(
+            screenWidth=self._helloScreenWidth,
+            screenHeight=self._helloScreenHeight,
+            clientName=self._helloClientName,
         )
-        self.message_send(hello_msg)
+        self.message_send(helloMsg)
 
     def connectionAttemptFailed_handle(self, error: Exception) -> None:
         """Handle failed connection attempt and retry backoff policy.
@@ -163,21 +163,21 @@ class ClientNetwork:
             error:
                 Connect error for log context.
         """
-        self.reconnect_attempts += 1
+        self.reconnectAttempts += 1
         logger.warning(
             "Connection attempt %s/%s failed: %s",
-            self.reconnect_attempts,
-            self.reconnect_max_attempts,
+            self.reconnectAttempts,
+            self.reconnectMaxAttempts,
             error,
         )
         self.socket_cleanup()
 
-        if self.reconnect_attempts >= self.reconnect_max_attempts:
+        if self.reconnectAttempts >= self.reconnectMaxAttempts:
             return
-        if not self.reconnect_enabled:
-            self.reconnect_attempts = self.reconnect_max_attempts
+        if not self.reconnectEnabled:
+            self.reconnectAttempts = self.reconnectMaxAttempts
             return
-        time.sleep(self.reconnect_delay)
+        time.sleep(self.reconnectDelay)
 
     def socket_cleanup(self) -> None:
         """Close and reset socket handle.
@@ -192,14 +192,14 @@ class ClientNetwork:
         except Exception:
             pass
         self.socket = None
-        self.is_connected = False
+        self.isConnected = False
 
     def connection_close(self) -> None:
         """Close connection to server.
 
         This method is idempotent.
         """
-        self.is_connected = False
+        self.isConnected = False
         if self.socket is not None:
             try:
                 self.socket.close()
@@ -220,14 +220,14 @@ class ClientNetwork:
             ConnectionError:
                 Raised when socket is unavailable or write fails.
         """
-        if not self.is_connected or self.socket is None:
+        if not self.isConnected or self.socket is None:
             raise ConnectionError("Not connected to server")
 
         try:
             data: str = message.json_serialize() + "\n"
             self.socket.sendall(data.encode("utf-8"))
         except OSError as exc:
-            self.is_connected = False
+            self.isConnected = False
             raise ConnectionError(f"Failed to send message: {exc}") from exc
 
     def messages_receive(self) -> list[Message]:
@@ -240,7 +240,7 @@ class ClientNetwork:
             ConnectionError:
                 Raised on socket disconnect, buffer overflow, or decode failure.
         """
-        if not self.is_connected or self.socket is None:
+        if not self.isConnected or self.socket is None:
             raise ConnectionError("Not connected to server")
 
         try:
@@ -250,7 +250,7 @@ class ClientNetwork:
 
             data: bytes = self.socket.recv(4096)
             if not data:
-                self.is_connected = False
+                self.isConnected = False
                 raise ConnectionError("Connection closed by server")
 
             decoded: str = data.decode("utf-8")
@@ -258,7 +258,7 @@ class ClientNetwork:
             self.buffer += decoded
             return self.bufferMessages_parse()
         except (OSError, UnicodeDecodeError) as exc:
-            self.is_connected = False
+            self.isConnected = False
             raise ConnectionError(f"Socket error: {exc}") from exc
 
     def bufferOverflow_validate(self, decoded: str) -> None:
@@ -275,7 +275,7 @@ class ClientNetwork:
         if len(self.buffer) + len(decoded) <= MAX_BUFFER_SIZE:
             return
         logger.error("Buffer overflow: buffer size would exceed %s bytes", MAX_BUFFER_SIZE)
-        self.is_connected = False
+        self.isConnected = False
         raise ConnectionError("Buffer size limit exceeded")
 
     def bufferMessages_parse(self) -> list[Message]:
@@ -293,7 +293,7 @@ class ClientNetwork:
             try:
                 message: Message = Message.json_deserialize(line)
                 messages.append(message)
-                logger.debug("Received from server: %s", message.msg_type.value)
+                logger.debug("Received from server: %s", message.msgType.value)
             except Exception as exc:
                 logger.error("Failed to parse message: %s", exc)
         return messages
@@ -304,18 +304,18 @@ class ClientNetwork:
         Returns:
             `True` when reconnect succeeds, else `False`.
         """
-        if not self.reconnect_enabled:
+        if not self.reconnectEnabled:
             return False
 
         logger.info("Attempting to reconnect...")
         self.connection_close()
-        self.reconnect_attempts = 0
+        self.reconnectAttempts = 0
 
         try:
             self.connection_establish(
-                screen_width=self._hello_screen_width,
-                screen_height=self._hello_screen_height,
-                client_name=self._hello_client_name,
+                screenWidth=self._helloScreenWidth,
+                screenHeight=self._helloScreenHeight,
+                clientName=self._helloClientName,
             )
             return True
         except ConnectionError as exc:
@@ -328,4 +328,4 @@ class ClientNetwork:
         Returns:
             `True` when connected, else `False`.
         """
-        return self.is_connected and self.socket is not None
+        return self.isConnected and self.socket is not None

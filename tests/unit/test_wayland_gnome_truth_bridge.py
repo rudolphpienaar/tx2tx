@@ -16,22 +16,22 @@ def test_pointerPositionWithAge_get_returnsFreshSample() -> None:
         None.
     """
     provider: GnomeTruthBridgePointerProvider = GnomeTruthBridgePointerProvider(
-        socket_path="/tmp/tx2tx-test.sock",
-        stale_after_seconds=1.0,
+        socketPath="/tmp/tx2tx-test.sock",
+        staleAfterSeconds=1.0,
     )
     provider._connectionEnsure_establish = lambda: None  # type: ignore[method-assign]
 
     def _sample_set() -> None:
-        provider._latest_sample = provider._frameSample_parse(  # type: ignore[attr-defined]
+        provider._latestSample = provider._frameSample_parse(  # type: ignore[attr-defined]
             f'{{"x": 101, "y": 202, "ts": {time.time()}}}'
         )
 
     provider._framesAvailable_consume = _sample_set  # type: ignore[method-assign]
 
-    x_value, y_value, sample_age_seconds = provider.pointerPositionWithAge_get()
-    assert x_value == 101
-    assert y_value == 202
-    assert 0.0 <= sample_age_seconds < 1.0
+    xValue, yValue, sampleAgeSeconds = provider.pointerPositionWithAge_get()
+    assert xValue == 101
+    assert yValue == 202
+    assert 0.0 <= sampleAgeSeconds < 1.0
 
 
 def test_pointerPosition_get_raisesOnStaleSample() -> None:
@@ -41,13 +41,13 @@ def test_pointerPosition_get_raisesOnStaleSample() -> None:
         None.
     """
     provider: GnomeTruthBridgePointerProvider = GnomeTruthBridgePointerProvider(
-        socket_path="/tmp/tx2tx-test.sock",
-        stale_after_seconds=0.01,
+        socketPath="/tmp/tx2tx-test.sock",
+        staleAfterSeconds=0.01,
     )
     provider._connectionEnsure_establish = lambda: None  # type: ignore[method-assign]
 
     def _sample_set() -> None:
-        provider._latest_sample = provider._frameSample_parse('{"x": 1, "y": 2, "ts": 0.0}')  # type: ignore[attr-defined]
+        provider._latestSample = provider._frameSample_parse('{"x": 1, "y": 2, "ts": 0.0}')  # type: ignore[attr-defined]
 
     provider._framesAvailable_consume = _sample_set  # type: ignore[method-assign]
 

@@ -34,47 +34,47 @@ class WaylandDisplayBackend(DisplayBackend):
 
     def __init__(
         self,
-        helper_command: str | None,
-        screen_width: int | None,
-        screen_height: int | None,
-        pointer_provider: str = "helper",
-        gnome_bridge_socket: str | None = None,
+        helperCommand: str | None,
+        screenWidth: int | None,
+        screenHeight: int | None,
+        pointerProvider: str = "helper",
+        gnomeBridgeSocket: str | None = None,
     ) -> None:
         """Initialize Wayland display backend.
 
         Args:
-            helper_command: helper_command value.
-            screen_width: screen_width value.
-            screen_height: screen_height value.
-            pointer_provider: pointer_provider value.
-            gnome_bridge_socket: gnome_bridge_socket value.
+            helperCommand: helperCommand value.
+            screenWidth: screenWidth value.
+            screenHeight: screenHeight value.
+            pointerProvider: pointerProvider value.
+            gnomeBridgeSocket: gnomeBridgeSocket value.
 
         Returns:
             Result value.
         """
-        if not helper_command:
+        if not helperCommand:
             raise RuntimeError(
                 "Wayland backend requires a helper command. "
                 "Provide --wayland-helper or set it in config."
             )
-        self._helper: WaylandHelperClient = WaylandHelperClient(helper_command)
-        self._screen_override: Screen | None = None
-        self._pointer_provider: str = pointer_provider
-        self._gnome_pointer_provider: GnomePointerProvider | None = None
-        self._gnome_truth_bridge_provider: GnomeTruthBridgePointerProvider | None = None
-        self._cursor_hide_unsupported_warned: bool = False
-        self._pointer_provider_fallback_count: int = 0
-        self._pointer_health_last_log_seconds: float = 0.0
-        if pointer_provider == "gnome":
-            self._gnome_pointer_provider = GnomePointerProvider()
-        if pointer_provider == "gnome_bridge":
-            if not gnome_bridge_socket:
+        self._helper: WaylandHelperClient = WaylandHelperClient(helperCommand)
+        self._screenOverride: Screen | None = None
+        self._pointerProvider: str = pointerProvider
+        self._gnomePointerProvider: GnomePointerProvider | None = None
+        self._gnomeTruthBridgeProvider: GnomeTruthBridgePointerProvider | None = None
+        self._cursorHideUnsupportedWarned: bool = False
+        self._pointerProviderFallbackCount: int = 0
+        self._pointerHealthLastLogSeconds: float = 0.0
+        if pointerProvider == "gnome":
+            self._gnomePointerProvider = GnomePointerProvider()
+        if pointerProvider == "gnome_bridge":
+            if not gnomeBridgeSocket:
                 raise RuntimeError("Wayland gnome_bridge pointer provider requires a socket path.")
-            self._gnome_truth_bridge_provider = GnomeTruthBridgePointerProvider(
-                socket_path=gnome_bridge_socket
+            self._gnomeTruthBridgeProvider = GnomeTruthBridgePointerProvider(
+                socketPath=gnomeBridgeSocket
             )
-        if screen_width is not None and screen_height is not None:
-            self._screen_override = Screen(width=screen_width, height=screen_height)
+        if screenWidth is not None and screenHeight is not None:
+            self._screenOverride = Screen(width=screenWidth, height=screenHeight)
 
     def connection_establish(self) -> None:
         """Establish connection to the Wayland helper.
@@ -98,8 +98,8 @@ class WaylandDisplayBackend(DisplayBackend):
             Result value.
         """
         """Close connection to the Wayland helper."""
-        if self._gnome_truth_bridge_provider is not None:
-            self._gnome_truth_bridge_provider.connection_close()
+        if self._gnomeTruthBridgeProvider is not None:
+            self._gnomeTruthBridgeProvider.connection_close()
         self._helper.connection_close()
 
     def connection_sync(self) -> None:
@@ -124,8 +124,8 @@ class WaylandDisplayBackend(DisplayBackend):
             Screen geometry.
         """
         """Return screen geometry from helper or override."""
-        if self._screen_override is not None:
-            return self._screen_override
+        if self._screenOverride is not None:
+            return self._screenOverride
 
         width, height = self._helper.screenGeometry_get()
         return Screen(width=width, height=height)
@@ -140,66 +140,62 @@ class WaylandDisplayBackend(DisplayBackend):
             Pointer position.
         """
         """Return current pointer position from helper."""
-        if self._gnome_truth_bridge_provider is not None:
+        if self._gnomeTruthBridgeProvider is not None:
             try:
-                x, y, sample_age_seconds = (
-                    self._gnome_truth_bridge_provider.pointerPositionWithAge_get()
-                )
+                x, y, sampleAgeSeconds = self._gnomeTruthBridgeProvider.pointerPositionWithAge_get()
                 self._pointerHealthMaybe_log(
                     source="gnome_bridge",
-                    sample_age_seconds=sample_age_seconds,
+                    sampleAgeSeconds=sampleAgeSeconds,
                 )
                 return Position(x=x, y=y)
             except Exception as error:
-                self._pointer_provider_fallback_count += 1
-                self._gnome_truth_bridge_provider.fallback_log(error)
+                self._pointerProviderFallbackCount += 1
+                self._gnomeTruthBridgeProvider.fallback_log(error)
 
-        if self._gnome_pointer_provider is not None:
+        if self._gnomePointerProvider is not None:
             try:
-                x, y = self._gnome_pointer_provider.pointerPosition_get()
+                x, y = self._gnomePointerProvider.pointerPosition_get()
                 self._pointerHealthMaybe_log(
                     source="gnome",
-                    sample_age_seconds=None,
+                    sampleAgeSeconds=None,
                 )
                 return Position(x=x, y=y)
             except Exception as error:
-                self._pointer_provider_fallback_count += 1
-                self._gnome_pointer_provider.fallback_log(error)
+                self._pointerProviderFallbackCount += 1
+                self._gnomePointerProvider.fallback_log(error)
 
         x, y = self._helper.pointerPosition_get()
         self._pointerHealthMaybe_log(
             source="helper",
-            sample_age_seconds=None,
+            sampleAgeSeconds=None,
         )
         return Position(x=x, y=y)
 
     def _pointerHealthMaybe_log(
         self,
         source: str,
-        sample_age_seconds: float | None,
+        sampleAgeSeconds: float | None,
     ) -> None:
         """Emit periodic pointer-provider health telemetry.
 
         Args:
             source:
                 Effective provider source for the current pointer sample.
-            sample_age_seconds:
+            sampleAgeSeconds:
                 Optional sample age for streaming providers.
         """
-        now_seconds: float = time.monotonic()
-        elapsed_seconds: float = now_seconds - self._pointer_health_last_log_seconds
-        if elapsed_seconds < _POINTER_HEALTH_LOG_INTERVAL_SECONDS:
+        nowSeconds: float = time.monotonic()
+        elapsedSeconds: float = nowSeconds - self._pointerHealthLastLogSeconds
+        if elapsedSeconds < _POINTER_HEALTH_LOG_INTERVAL_SECONDS:
             return
-        self._pointer_health_last_log_seconds = now_seconds
-        sample_age_text: str = (
-            f"{sample_age_seconds:.3f}s" if sample_age_seconds is not None else "n/a"
-        )
+        self._pointerHealthLastLogSeconds = nowSeconds
+        sampleAgeText: str = f"{sampleAgeSeconds:.3f}s" if sampleAgeSeconds is not None else "n/a"
         logger.info(
             "[POINTER HEALTH] provider=%s source=%s sample_age=%s fallback_count=%s",
-            self._pointer_provider,
+            self._pointerProvider,
             source,
-            sample_age_text,
-            self._pointer_provider_fallback_count,
+            sampleAgeText,
+            self._pointerProviderFallbackCount,
         )
 
     def cursorPosition_set(self, position: Position) -> None:
@@ -225,7 +221,7 @@ class WaylandDisplayBackend(DisplayBackend):
         """
         """Grab pointer via helper."""
         result: dict[str, Any] = self._helper.pointer_grab()
-        effective_grabbed: int = int(result.get("grabbed", 0)) + int(
+        effectiveGrabbed: int = int(result.get("grabbed", 0)) + int(
             result.get("already_grabbed", 0)
         )
         logger.info(
@@ -237,7 +233,7 @@ class WaylandDisplayBackend(DisplayBackend):
             result.get("already_grabbed_devices", []),
             result.get("failed_devices", []),
         )
-        if effective_grabbed == 0:
+        if effectiveGrabbed == 0:
             logger.warning(
                 "Wayland pointer grab did not capture any devices (failed=%s).",
                 result.get("failed", 0),
@@ -265,19 +261,19 @@ class WaylandDisplayBackend(DisplayBackend):
             Result value.
         """
         """Grab keyboard via helper."""
-        max_attempts: int = 3
-        last_result: dict[str, Any] | None = None
+        maxAttempts: int = 3
+        lastResult: dict[str, Any] | None = None
 
-        for attempt in range(1, max_attempts + 1):
+        for attempt in range(1, maxAttempts + 1):
             result: dict[str, Any] = self._helper.keyboard_grab()
-            last_result = result
-            effective_grabbed: int = int(result.get("grabbed", 0)) + int(
+            lastResult = result
+            effectiveGrabbed: int = int(result.get("grabbed", 0)) + int(
                 result.get("already_grabbed", 0)
             )
             logger.info(
                 "Wayland keyboard grab (attempt %s/%s): grabbed=%s already_grabbed=%s failed=%s typing_grabbed=%s required_failed=%s grabbed_devices=%s already_grabbed_devices=%s failed_devices=%s required_failed_devices=%s",
                 attempt,
-                max_attempts,
+                maxAttempts,
                 result.get("grabbed", 0),
                 result.get("already_grabbed", 0),
                 result.get("failed", 0),
@@ -289,12 +285,12 @@ class WaylandDisplayBackend(DisplayBackend):
                 result.get("required_failed_devices", []),
             )
 
-            required_failed: int = int(result.get("required_failed", 0))
-            typing_grabbed: int = int(result.get("typing_grabbed", 0))
-            if required_failed <= 0 and typing_grabbed > 0 and effective_grabbed > 0:
+            requiredFailed: int = int(result.get("required_failed", 0))
+            typingGrabbed: int = int(result.get("typing_grabbed", 0))
+            if requiredFailed <= 0 and typingGrabbed > 0 and effectiveGrabbed > 0:
                 return
 
-            if attempt < max_attempts:
+            if attempt < maxAttempts:
                 logger.warning(
                     "Wayland keyboard grab incomplete on attempt %s; restarting helper and retrying",
                     attempt,
@@ -302,16 +298,16 @@ class WaylandDisplayBackend(DisplayBackend):
                 self._helper.connection_restart()
                 time.sleep(0.05)
 
-        if last_result is None:
+        if lastResult is None:
             raise RuntimeError("Wayland keyboard grab did not return a result")
 
-        if int(last_result.get("required_failed", 0)) > 0:
+        if int(lastResult.get("required_failed", 0)) > 0:
             raise RuntimeError(
                 "Wayland keyboard grab failed on required typing keyboard device(s): "
-                f"{last_result.get('required_failed_devices', [])}. "
+                f"{lastResult.get('required_failed_devices', [])}. "
                 "Refusing REMOTE mode to prevent local-only keystrokes."
             )
-        if int(last_result.get("typing_grabbed", 0)) <= 0:
+        if int(lastResult.get("typing_grabbed", 0)) <= 0:
             raise RuntimeError(
                 "Wayland keyboard grab captured zero typing keyboards. "
                 "Refusing REMOTE mode to prevent local-only keystrokes."
@@ -343,12 +339,12 @@ class WaylandDisplayBackend(DisplayBackend):
         """
         """Hide cursor via helper."""
         supported: bool = self._helper.cursor_hide()
-        if not supported and not self._cursor_hide_unsupported_warned:
+        if not supported and not self._cursorHideUnsupportedWarned:
             logger.warning(
                 "Wayland helper does not implement cursor hide/show; "
                 "server-side ghost cursor may remain visible in REMOTE mode."
             )
-            self._cursor_hide_unsupported_warned = True
+            self._cursorHideUnsupportedWarned = True
 
     def cursor_show(self) -> None:
         """Show cursor via helper.
@@ -390,18 +386,18 @@ class WaylandDisplayBackend(DisplayBackend):
 class WaylandInputCapturer(InputCapturer):
     """Input capturer using Wayland helper event stream."""
 
-    def __init__(self, display_backend: WaylandDisplayBackend) -> None:
+    def __init__(self, displayBackend: WaylandDisplayBackend) -> None:
         """Initialize Wayland input capturer.
 
         Args:
-            display_backend: display_backend value.
+            displayBackend: displayBackend value.
 
         Returns:
             Result value.
         """
-        self._display_backend: WaylandDisplayBackend = display_backend
-        self._event_rate_window_start: float = time.monotonic()
-        self._event_rate_window_count: int = 0
+        self._displayBackend: WaylandDisplayBackend = displayBackend
+        self._eventRateWindowStart: float = time.monotonic()
+        self._eventRateWindowCount: int = 0
 
     def inputEvents_read(self) -> tuple[list[InputEvent], int]:
         """Read pending input events from helper.
@@ -412,116 +408,116 @@ class WaylandInputCapturer(InputCapturer):
         Returns:
             Tuple of input events and modifier state.
         """
-        raw_events, modifier_state = self._display_backend.helper_get().inputEvents_read()
-        self._eventRateTelemetry_record(len(raw_events))
+        rawEvents, modifierState = self._displayBackend.helper_get().inputEvents_read()
+        self._eventRateTelemetry_record(len(rawEvents))
         events: list[InputEvent] = []
 
-        for event in raw_events:
-            event_type: str | None = event.get("event_type")
-            if event_type == EventType.MOUSE_BUTTON_PRESS.value:
+        for event in rawEvents:
+            eventType: str | None = event.get("event_type")
+            if eventType == EventType.MOUSE_BUTTON_PRESS.value:
                 events.append(
                     MouseEvent(
-                        event_type=EventType.MOUSE_BUTTON_PRESS,
+                        eventType=EventType.MOUSE_BUTTON_PRESS,
                         position=Position(x=int(event["x"]), y=int(event["y"])),
                         button=int(event["button"]),
                     )
                 )
-            elif event_type == EventType.MOUSE_BUTTON_RELEASE.value:
+            elif eventType == EventType.MOUSE_BUTTON_RELEASE.value:
                 events.append(
                     MouseEvent(
-                        event_type=EventType.MOUSE_BUTTON_RELEASE,
+                        eventType=EventType.MOUSE_BUTTON_RELEASE,
                         position=Position(x=int(event["x"]), y=int(event["y"])),
                         button=int(event["button"]),
                     )
                 )
-            elif event_type == EventType.KEY_PRESS.value:
-                linux_keycode: int = int(event["keycode"])
-                x11_keycode: int = linux_keycode + 8
+            elif eventType == EventType.KEY_PRESS.value:
+                linuxKeycode: int = int(event["keycode"])
+                x11Keycode: int = linuxKeycode + 8
                 keysym: int | None = (
                     int(event["keysym"]) if event.get("keysym") is not None else None
                 )
                 if keysym is None:
-                    keysym = _keysym_from_evdev(linux_keycode)
-                if keysym is None and not (8 <= x11_keycode <= 255):
+                    keysym = _keysym_from_evdev(linuxKeycode)
+                if keysym is None and not (8 <= x11Keycode <= 255):
                     logger.debug(
                         "Skipping unsupported Wayland key press: linux_keycode=%s x11_keycode=%s",
-                        linux_keycode,
-                        x11_keycode,
+                        linuxKeycode,
+                        x11Keycode,
                     )
                     continue
                 events.append(
                     KeyEvent(
-                        event_type=EventType.KEY_PRESS,
-                        keycode=x11_keycode,
+                        eventType=EventType.KEY_PRESS,
+                        keycode=x11Keycode,
                         keysym=keysym,
                         state=(int(event["state"]) if event.get("state") is not None else None),
                     )
                 )
-            elif event_type == EventType.KEY_RELEASE.value:
-                linux_keycode: int = int(event["keycode"])
-                x11_keycode: int = linux_keycode + 8
+            elif eventType == EventType.KEY_RELEASE.value:
+                linuxKeycode: int = int(event["keycode"])
+                x11Keycode: int = linuxKeycode + 8
                 keysym: int | None = (
                     int(event["keysym"]) if event.get("keysym") is not None else None
                 )
                 if keysym is None:
-                    keysym = _keysym_from_evdev(linux_keycode)
-                if keysym is None and not (8 <= x11_keycode <= 255):
+                    keysym = _keysym_from_evdev(linuxKeycode)
+                if keysym is None and not (8 <= x11Keycode <= 255):
                     logger.debug(
                         "Skipping unsupported Wayland key release: linux_keycode=%s x11_keycode=%s",
-                        linux_keycode,
-                        x11_keycode,
+                        linuxKeycode,
+                        x11Keycode,
                     )
                     continue
                 events.append(
                     KeyEvent(
-                        event_type=EventType.KEY_RELEASE,
-                        keycode=x11_keycode,
+                        eventType=EventType.KEY_RELEASE,
+                        keycode=x11Keycode,
                         keysym=keysym,
                         state=(int(event["state"]) if event.get("state") is not None else None),
                     )
                 )
 
-        return events, modifier_state
+        return events, modifierState
 
-    def _eventRateTelemetry_record(self, raw_event_count: int) -> None:
+    def _eventRateTelemetry_record(self, rawEventCount: int) -> None:
         """Record helper event volume and report sustained abnormal rates.
 
         Args:
-            raw_event_count: Number of raw helper events from one poll.
+            rawEventCount: Number of raw helper events from one poll.
 
         Returns:
             None.
         """
-        self._event_rate_window_count += raw_event_count
+        self._eventRateWindowCount += rawEventCount
         now: float = time.monotonic()
-        elapsed_seconds: float = now - self._event_rate_window_start
-        if elapsed_seconds < 30.0:
+        elapsedSeconds: float = now - self._eventRateWindowStart
+        if elapsedSeconds < 30.0:
             return
 
-        events_per_second: float = self._event_rate_window_count / elapsed_seconds
-        if events_per_second >= 300.0:
+        eventsPerSecond: float = self._eventRateWindowCount / elapsedSeconds
+        if eventsPerSecond >= 300.0:
             logger.warning(
                 "[INPUT RATE] High helper event rate: %.1f events/sec over %.1fs",
-                events_per_second,
-                elapsed_seconds,
+                eventsPerSecond,
+                elapsedSeconds,
             )
-        self._event_rate_window_start = now
-        self._event_rate_window_count = 0
+        self._eventRateWindowStart = now
+        self._eventRateWindowCount = 0
 
 
 class WaylandInputInjector(InputInjector):
     """Input injector using Wayland helper injection."""
 
-    def __init__(self, display_backend: WaylandDisplayBackend) -> None:
+    def __init__(self, displayBackend: WaylandDisplayBackend) -> None:
         """Initialize Wayland input injector.
 
         Args:
-            display_backend: display_backend value.
+            displayBackend: displayBackend value.
 
         Returns:
             Result value.
         """
-        self._display_backend: WaylandDisplayBackend = display_backend
+        self._displayBackend: WaylandDisplayBackend = displayBackend
 
     def injectionReady_check(self) -> bool:
         """Return True if helper injection is available.
@@ -545,13 +541,13 @@ class WaylandInputInjector(InputInjector):
             Result value.
         """
         """Inject a mouse event via helper."""
-        payload: dict[str, Any] = {"event_type": event.event_type.value}
+        payload: dict[str, Any] = {"event_type": event.eventType.value}
         if event.position is not None:
             payload["x"] = event.position.x
             payload["y"] = event.position.y
         if event.button is not None:
             payload["button"] = event.button
-        self._display_backend.helper_get().mouseEvent_inject(payload)
+        self._displayBackend.helper_get().mouseEvent_inject(payload)
 
     def keyEvent_inject(self, event: KeyEvent) -> None:
         """Inject a key event via helper.
@@ -564,11 +560,11 @@ class WaylandInputInjector(InputInjector):
         """
         """Inject a key event via helper."""
         payload: dict[str, Any] = {
-            "event_type": event.event_type.value,
+            "event_type": event.eventType.value,
             "keycode": event.keycode,
         }
         if event.keysym is not None:
             payload["keysym"] = event.keysym
         if event.state is not None:
             payload["state"] = event.state
-        self._display_backend.helper_get().keyEvent_inject(payload)
+        self._displayBackend.helper_get().keyEvent_inject(payload)

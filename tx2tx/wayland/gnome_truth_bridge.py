@@ -24,7 +24,7 @@ class _PointerSample:
 
     x: int
     y: int
-    timestamp_seconds: float
+    timestampSeconds: float
 
 
 class GnomeTruthBridgePointerProvider:
@@ -37,26 +37,26 @@ class GnomeTruthBridgePointerProvider:
 
     def __init__(
         self,
-        socket_path: str,
-        stale_after_seconds: float = 0.25,
-        connect_timeout_seconds: float = 0.1,
+        socketPath: str,
+        staleAfterSeconds: float = 0.25,
+        connectTimeoutSeconds: float = 0.1,
     ) -> None:
         """Initialize bridge provider.
 
         Args:
-            socket_path:
+            socketPath:
                 Unix socket path published by GNOME extension bridge.
-            stale_after_seconds:
+            staleAfterSeconds:
                 Maximum accepted sample age.
-            connect_timeout_seconds:
+            connectTimeoutSeconds:
                 Socket connect timeout.
         """
-        self._socket_path: str = socket_path
-        self._stale_after_seconds: float = stale_after_seconds
-        self._connect_timeout_seconds: float = connect_timeout_seconds
+        self._socketPath: str = socketPath
+        self._staleAfterSeconds: float = staleAfterSeconds
+        self._connectTimeoutSeconds: float = connectTimeoutSeconds
         self._socket: socket.socket | None = None
         self._buffer: str = ""
-        self._latest_sample: _PointerSample | None = None
+        self._latestSample: _PointerSample | None = None
         self._warned: bool = False
 
     def pointerPosition_get(self) -> tuple[int, int]:
@@ -69,14 +69,14 @@ class GnomeTruthBridgePointerProvider:
             RuntimeError:
                 When bridge connection or sample freshness requirements fail.
         """
-        x_value, y_value, _ = self.pointerPositionWithAge_get()
-        return x_value, y_value
+        xValue, yValue, _ = self.pointerPositionWithAge_get()
+        return xValue, yValue
 
     def pointerPositionWithAge_get(self) -> tuple[int, int, float]:
         """Return current pointer coordinates and sample age from bridge stream.
 
         Returns:
-            `(x, y, sample_age_seconds)`.
+            `(x, y, sampleAgeSeconds)`.
 
         Raises:
             RuntimeError:
@@ -84,15 +84,15 @@ class GnomeTruthBridgePointerProvider:
         """
         self._connectionEnsure_establish()
         self._framesAvailable_consume()
-        if self._latest_sample is None:
+        if self._latestSample is None:
             raise RuntimeError("GNOME truth bridge has no pointer sample yet")
-        sample_age: float = time.time() - self._latest_sample.timestamp_seconds
-        if sample_age > self._stale_after_seconds:
+        sampleAge: float = time.time() - self._latestSample.timestampSeconds
+        if sampleAge > self._staleAfterSeconds:
             raise RuntimeError(
                 "GNOME truth bridge sample stale: "
-                f"age={sample_age:.3f}s threshold={self._stale_after_seconds:.3f}s"
+                f"age={sampleAge:.3f}s threshold={self._staleAfterSeconds:.3f}s"
             )
-        return self._latest_sample.x, self._latest_sample.y, sample_age
+        return self._latestSample.x, self._latestSample.y, sampleAge
 
     def fallback_log(self, error: Exception) -> None:
         """Emit one-time warning when backend must fall back to helper telemetry.
@@ -124,22 +124,22 @@ class GnomeTruthBridgePointerProvider:
         """
         if self._socket is not None:
             return
-        if not self._socket_path:
+        if not self._socketPath:
             raise RuntimeError("GNOME truth bridge socket path is empty")
-        if not os.path.exists(self._socket_path):
-            raise RuntimeError(f"GNOME truth bridge socket not found: {self._socket_path}")
-        bridge_socket: socket.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        if not os.path.exists(self._socketPath):
+            raise RuntimeError(f"GNOME truth bridge socket not found: {self._socketPath}")
+        bridgeSocket: socket.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            bridge_socket.settimeout(self._connect_timeout_seconds)
-            bridge_socket.connect(self._socket_path)
-            bridge_socket.settimeout(None)
-            bridge_socket.setblocking(False)
+            bridgeSocket.settimeout(self._connectTimeoutSeconds)
+            bridgeSocket.connect(self._socketPath)
+            bridgeSocket.settimeout(None)
+            bridgeSocket.setblocking(False)
         except OSError as exc:
-            bridge_socket.close()
+            bridgeSocket.close()
             raise RuntimeError(
-                f"failed to connect GNOME truth bridge socket '{self._socket_path}': {exc}"
+                f"failed to connect GNOME truth bridge socket '{self._socketPath}': {exc}"
             ) from exc
-        self._socket = bridge_socket
+        self._socket = bridgeSocket
         self._warned = False
 
     def _framesAvailable_consume(self) -> None:
@@ -175,18 +175,18 @@ class GnomeTruthBridgePointerProvider:
                 When a complete frame is malformed.
         """
         while "\n" in self._buffer:
-            frame_raw, self._buffer = self._buffer.split("\n", 1)
-            frame_trimmed: str = frame_raw.strip()
-            if not frame_trimmed:
+            frameRaw, self._buffer = self._buffer.split("\n", 1)
+            frameTrimmed: str = frameRaw.strip()
+            if not frameTrimmed:
                 continue
-            self._latest_sample = self._frameSample_parse(frame_trimmed)
+            self._latestSample = self._frameSample_parse(frameTrimmed)
 
     @staticmethod
-    def _frameSample_parse(frame_json: str) -> _PointerSample:
+    def _frameSample_parse(frameJson: str) -> _PointerSample:
         """Parse one JSON frame into immutable pointer sample.
 
         Args:
-            frame_json:
+            frameJson:
                 One JSON frame from bridge stream.
 
         Returns:
@@ -197,14 +197,14 @@ class GnomeTruthBridgePointerProvider:
                 When required fields are missing or invalid.
         """
         try:
-            payload = json.loads(frame_json)
+            payload = json.loads(frameJson)
         except json.JSONDecodeError as exc:
-            raise RuntimeError(f"invalid GNOME truth bridge JSON frame: {frame_json}") from exc
+            raise RuntimeError(f"invalid GNOME truth bridge JSON frame: {frameJson}") from exc
         if not isinstance(payload, dict):
-            raise RuntimeError(f"GNOME truth bridge frame is not object: {frame_json}")
+            raise RuntimeError(f"GNOME truth bridge frame is not object: {frameJson}")
         if "x" not in payload or "y" not in payload:
-            raise RuntimeError(f"GNOME truth bridge frame missing coordinates: {frame_json}")
-        x_value: int = int(payload["x"])
-        y_value: int = int(payload["y"])
-        timestamp_value: float = float(payload.get("ts", time.time()))
-        return _PointerSample(x=x_value, y=y_value, timestamp_seconds=timestamp_value)
+            raise RuntimeError(f"GNOME truth bridge frame missing coordinates: {frameJson}")
+        xValue: int = int(payload["x"])
+        yValue: int = int(payload["y"])
+        timestampValue: float = float(payload.get("ts", time.time()))
+        return _PointerSample(x=xValue, y=yValue, timestampSeconds=timestampValue)

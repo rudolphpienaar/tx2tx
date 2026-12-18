@@ -26,7 +26,7 @@ _POINTER_SOURCE_SWITCH_IDLE_SECONDS: float = 0.8
 class InputEventRecord:
     """Captured input event record."""
 
-    event_type: str
+    eventType: str
     payload: dict[str, Any]
 
 
@@ -132,26 +132,26 @@ class InputDeviceManager:
     """Manages evdev device capture and event reading."""
 
     def __init__(
-        self, device_paths: list[str] | None, width: int | None, height: int | None
+        self, devicePaths: list[str] | None, width: int | None, height: int | None
     ) -> None:
         """Initialize input device manager.
 
         Args:
-            device_paths: Optional list of device paths to open
+            devicePaths: Optional list of device paths to open
             width: Screen width in pixels
             height: Screen height in pixels
         """
-        self._pointer_state = PointerState(width=width, height=height)
-        self._modifier_state = ModifierState()
-        self._event_queue: InputEventQueue = InputEventQueue(max_events=8192)
-        self._registry: DeviceRegistry = DeviceRegistry(device_paths)
-        self._grab_refcounter: GrabRefCounter = GrabRefCounter(self._registry)
-        self._wheel_vertical_accum: int = 0
-        self._wheel_horizontal_accum: int = 0
-        self._disabled_device_fds: set[int] = set()
-        self._read_error_count_by_fd: dict[int, int] = {}
-        self._pointer_tracking_fd: int | None = None
-        self._pointer_tracking_last_event_at: float = 0.0
+        self._pointerState = PointerState(width=width, height=height)
+        self._modifierState = ModifierState()
+        self._eventQueue: InputEventQueue = InputEventQueue(maxEvents=8192)
+        self._registry: DeviceRegistry = DeviceRegistry(devicePaths)
+        self._grabRefcounter: GrabRefCounter = GrabRefCounter(self._registry)
+        self._wheelVerticalAccum: int = 0
+        self._wheelHorizontalAccum: int = 0
+        self._disabledDeviceFds: set[int] = set()
+        self._readErrorCountByFd: dict[int, int] = {}
+        self._pointerTrackingFd: int | None = None
+        self._pointerTrackingLastEventAt: float = 0.0
 
         self._reader = threading.Thread(target=self._events_loop, daemon=True)
         self._reader.start()
@@ -162,7 +162,7 @@ class InputDeviceManager:
         Returns:
             Tuple of (x, y).
         """
-        return self._pointer_state.position_get()
+        return self._pointerState.position_get()
 
     def pointerPosition_set(self, x: int, y: int) -> None:
         """Set current pointer position.
@@ -171,16 +171,16 @@ class InputDeviceManager:
             x: Absolute x position
             y: Absolute y position
         """
-        self._pointer_state.position_set(x, y)
+        self._pointerState.position_set(x, y)
 
     def inputEvents_read(self) -> tuple[list[dict[str, Any]], int]:
         """Return captured events and modifier state.
 
         Returns:
-            Tuple of (event_list, modifier_state).
+            Tuple of (event_list, modifierState).
         """
-        events: list[dict[str, Any]] = self._event_queue.events_drain()
-        return events, self._modifier_state.mask_get()
+        events: list[dict[str, Any]] = self._eventQueue.events_drain()
+        return events, self._modifierState.mask_get()
 
     def pointer_grab(self) -> dict[str, Any]:
         """Grab pointer devices to capture mouse input exclusively.
@@ -188,34 +188,34 @@ class InputDeviceManager:
         Returns:
             Dictionary containing grab counts and device paths.
         """
-        self._event_queue.events_clear()
-        self._modifier_state.state_reset()
+        self._eventQueue.events_clear()
+        self._modifierState.state_reset()
         grabbed: int = 0
-        already_grabbed: int = 0
+        alreadyGrabbed: int = 0
         failed: int = 0
-        grabbed_devices: list[str] = []
-        already_grabbed_devices: list[str] = []
-        failed_devices: list[str] = []
+        grabbedDevices: list[str] = []
+        alreadyGrabbedDevices: list[str] = []
+        failedDevices: list[str] = []
         for dev in self._registry.devices_mouse():
             status: str
-            device_path: str
-            status, device_path = self._grab_refcounter.grab_apply(dev)
+            devicePath: str
+            status, devicePath = self._grabRefcounter.grab_apply(dev)
             if status == "grabbed":
                 grabbed += 1
-                grabbed_devices.append(device_path)
+                grabbedDevices.append(devicePath)
             elif status == "already_grabbed":
-                already_grabbed += 1
-                already_grabbed_devices.append(device_path)
+                alreadyGrabbed += 1
+                alreadyGrabbedDevices.append(devicePath)
             else:
                 failed += 1
-                failed_devices.append(device_path)
+                failedDevices.append(devicePath)
         return {
             "grabbed": grabbed,
-            "already_grabbed": already_grabbed,
+            "already_grabbed": alreadyGrabbed,
             "failed": failed,
-            "grabbed_devices": grabbed_devices,
-            "already_grabbed_devices": already_grabbed_devices,
-            "failed_devices": failed_devices,
+            "grabbed_devices": grabbedDevices,
+            "already_grabbed_devices": alreadyGrabbedDevices,
+            "failed_devices": failedDevices,
         }
 
     def pointer_ungrab(self) -> dict[str, Any]:
@@ -225,31 +225,31 @@ class InputDeviceManager:
             Dictionary containing release counts and device paths.
         """
         released: int = 0
-        deferred_release: int = 0
+        deferredRelease: int = 0
         failed: int = 0
-        released_devices: list[str] = []
-        deferred_release_devices: list[str] = []
-        failed_devices: list[str] = []
+        releasedDevices: list[str] = []
+        deferredReleaseDevices: list[str] = []
+        failedDevices: list[str] = []
         for dev in self._registry.devices_mouse():
             status: str
-            device_path: str
-            status, device_path = self._grab_refcounter.ungrab_apply(dev)
+            devicePath: str
+            status, devicePath = self._grabRefcounter.ungrab_apply(dev)
             if status == "released":
                 released += 1
-                released_devices.append(device_path)
+                releasedDevices.append(devicePath)
             elif status == "deferred":
-                deferred_release += 1
-                deferred_release_devices.append(device_path)
+                deferredRelease += 1
+                deferredReleaseDevices.append(devicePath)
             else:
                 failed += 1
-                failed_devices.append(device_path)
+                failedDevices.append(devicePath)
         return {
             "released": released,
-            "deferred_release": deferred_release,
+            "deferred_release": deferredRelease,
             "failed": failed,
-            "released_devices": released_devices,
-            "deferred_release_devices": deferred_release_devices,
-            "failed_devices": failed_devices,
+            "released_devices": releasedDevices,
+            "deferred_release_devices": deferredReleaseDevices,
+            "failed_devices": failedDevices,
         }
 
     def keyboard_grab(self) -> dict[str, Any]:
@@ -258,48 +258,48 @@ class InputDeviceManager:
         Returns:
             Dictionary containing grab counts and device paths.
         """
-        self._event_queue.events_clear()
-        self._modifier_state.state_reset()
+        self._eventQueue.events_clear()
+        self._modifierState.state_reset()
         grabbed: int = 0
-        already_grabbed: int = 0
+        alreadyGrabbed: int = 0
         failed: int = 0
-        typing_grabbed: int = 0
-        required_failed: int = 0
-        grabbed_devices: list[str] = []
-        already_grabbed_devices: list[str] = []
-        failed_devices: list[str] = []
-        required_failed_devices: list[str] = []
-        typing_keyboard_fds: set[int] = self._registry.typingKeyboardFds_get()
+        typingGrabbed: int = 0
+        requiredFailed: int = 0
+        grabbedDevices: list[str] = []
+        alreadyGrabbedDevices: list[str] = []
+        failedDevices: list[str] = []
+        requiredFailedDevices: list[str] = []
+        typingKeyboardFds: set[int] = self._registry.typingKeyboardFds_get()
         for dev in self._registry.devices_keyboard():
             status: str
-            device_path: str
-            status, device_path = self._grab_refcounter.grab_apply(dev)
+            devicePath: str
+            status, devicePath = self._grabRefcounter.grab_apply(dev)
             if status == "grabbed":
                 grabbed += 1
-                grabbed_devices.append(device_path)
-                if dev.fd in typing_keyboard_fds:
-                    typing_grabbed += 1
+                grabbedDevices.append(devicePath)
+                if dev.fd in typingKeyboardFds:
+                    typingGrabbed += 1
             elif status == "already_grabbed":
-                already_grabbed += 1
-                already_grabbed_devices.append(device_path)
-                if dev.fd in typing_keyboard_fds:
-                    typing_grabbed += 1
+                alreadyGrabbed += 1
+                alreadyGrabbedDevices.append(devicePath)
+                if dev.fd in typingKeyboardFds:
+                    typingGrabbed += 1
             else:
                 failed += 1
-                failed_devices.append(device_path)
-                if dev.fd in typing_keyboard_fds:
-                    required_failed += 1
-                    required_failed_devices.append(device_path)
+                failedDevices.append(devicePath)
+                if dev.fd in typingKeyboardFds:
+                    requiredFailed += 1
+                    requiredFailedDevices.append(devicePath)
         return {
             "grabbed": grabbed,
-            "already_grabbed": already_grabbed,
+            "already_grabbed": alreadyGrabbed,
             "failed": failed,
-            "grabbed_devices": grabbed_devices,
-            "already_grabbed_devices": already_grabbed_devices,
-            "failed_devices": failed_devices,
-            "typing_grabbed": typing_grabbed,
-            "required_failed": required_failed,
-            "required_failed_devices": required_failed_devices,
+            "grabbed_devices": grabbedDevices,
+            "already_grabbed_devices": alreadyGrabbedDevices,
+            "failed_devices": failedDevices,
+            "typing_grabbed": typingGrabbed,
+            "required_failed": requiredFailed,
+            "required_failed_devices": requiredFailedDevices,
         }
 
     def keyboard_ungrab(self) -> dict[str, Any]:
@@ -309,31 +309,31 @@ class InputDeviceManager:
             Dictionary containing release counts and device paths.
         """
         released: int = 0
-        deferred_release: int = 0
+        deferredRelease: int = 0
         failed: int = 0
-        released_devices: list[str] = []
-        deferred_release_devices: list[str] = []
-        failed_devices: list[str] = []
+        releasedDevices: list[str] = []
+        deferredReleaseDevices: list[str] = []
+        failedDevices: list[str] = []
         for dev in self._registry.devices_keyboard():
             status: str
-            device_path: str
-            status, device_path = self._grab_refcounter.ungrab_apply(dev)
+            devicePath: str
+            status, devicePath = self._grabRefcounter.ungrab_apply(dev)
             if status == "released":
                 released += 1
-                released_devices.append(device_path)
+                releasedDevices.append(devicePath)
             elif status == "deferred":
-                deferred_release += 1
-                deferred_release_devices.append(device_path)
+                deferredRelease += 1
+                deferredReleaseDevices.append(devicePath)
             else:
                 failed += 1
-                failed_devices.append(device_path)
+                failedDevices.append(devicePath)
         return {
             "released": released,
-            "deferred_release": deferred_release,
+            "deferred_release": deferredRelease,
             "failed": failed,
-            "released_devices": released_devices,
-            "deferred_release_devices": deferred_release_devices,
-            "failed_devices": failed_devices,
+            "released_devices": releasedDevices,
+            "deferred_release_devices": deferredReleaseDevices,
+            "failed_devices": failedDevices,
         }
 
     def _events_loop(self) -> None:
@@ -347,7 +347,7 @@ class InputDeviceManager:
                 try:
                     for event in dev.read():
                         self._event_handle(dev, event)
-                    self._read_error_count_by_fd.pop(dev.fd, None)
+                    self._readErrorCountByFd.pop(dev.fd, None)
                 except Exception:
                     self._readFailure_handle(dev)
                     continue
@@ -359,7 +359,7 @@ class InputDeviceManager:
             Active device list.
         """
         devices: list[InputDevice] = self._registry.devices_all()
-        return [device for device in devices if device.fd not in self._disabled_device_fds]
+        return [device for device in devices if device.fd not in self._disabledDeviceFds]
 
     def _readFailure_handle(self, device: InputDevice) -> None:
         """Record one device read failure and disable flapping devices.
@@ -372,13 +372,13 @@ class InputDeviceManager:
             device: Device whose read failed.
         """
         fd: int = device.fd
-        failure_count: int = self._read_error_count_by_fd.get(fd, 0) + 1
-        self._read_error_count_by_fd[fd] = failure_count
-        if failure_count < _READ_ERROR_DISABLE_THRESHOLD:
+        failureCount: int = self._readErrorCountByFd.get(fd, 0) + 1
+        self._readErrorCountByFd[fd] = failureCount
+        if failureCount < _READ_ERROR_DISABLE_THRESHOLD:
             time.sleep(_READ_ERROR_BACKOFF_SECONDS)
             return
-        self._disabled_device_fds.add(fd)
-        self._read_error_count_by_fd.pop(fd, None)
+        self._disabledDeviceFds.add(fd)
+        self._readErrorCountByFd.pop(fd, None)
 
     def _event_handle(self, device: InputDevice, event) -> None:
         """Handle a single evdev event.
@@ -387,33 +387,33 @@ class InputDeviceManager:
             device: evdev input device emitting the event.
             event: evdev input event
         """
-        is_mouse_device: bool = device.fd in self._registry.mouseFds_get()
-        is_keyboard_device: bool = device.fd in self._registry.keyboardFds_get()
+        isMouseDevice: bool = device.fd in self._registry.mouseFds_get()
+        isKeyboardDevice: bool = device.fd in self._registry.keyboardFds_get()
 
         if event.type == ecodes.EV_REL:
-            if not is_mouse_device:
+            if not isMouseDevice:
                 return
             if event.code == ecodes.REL_X:
                 if not self._pointerTrackingSourceEligible_check(device.fd):
                     return
-                self._pointer_state.update_rel(event.value, 0)
+                self._pointerState.update_rel(event.value, 0)
             elif event.code == ecodes.REL_Y:
                 if not self._pointerTrackingSourceEligible_check(device.fd):
                     return
-                self._pointer_state.update_rel(0, event.value)
+                self._pointerState.update_rel(0, event.value)
             elif event.code in (
                 ecodes.REL_WHEEL,
                 ecodes.REL_HWHEEL,
                 ecodes.REL_WHEEL_HI_RES,
                 ecodes.REL_HWHEEL_HI_RES,
             ):
-                if not self._grab_refcounter.grabbed_check(device.fd):
+                if not self._grabRefcounter.grabbed_check(device.fd):
                     return
                 self._wheelRelativeEvent_record(device=device, code=event.code, value=event.value)
             return
 
         if event.type == ecodes.EV_ABS:
-            if not is_mouse_device:
+            if not isMouseDevice:
                 return
             self._abs_event_handle(device, event)
             return
@@ -421,8 +421,8 @@ class InputDeviceManager:
         if event.type == ecodes.EV_KEY:
             x: int
             y: int
-            x, y = self._pointer_state.position_get()
-            is_mouse_button: bool = event.code in (
+            x, y = self._pointerState.position_get()
+            isMouseButton: bool = event.code in (
                 ecodes.BTN_LEFT,
                 ecodes.BTN_RIGHT,
                 ecodes.BTN_MIDDLE,
@@ -431,24 +431,24 @@ class InputDeviceManager:
             )
 
             # Mouse buttons: only from pointer-class devices.
-            if is_mouse_button and is_mouse_device:
-                event_type: str = (
+            if isMouseButton and isMouseDevice:
+                eventType: str = (
                     EventType.MOUSE_BUTTON_PRESS.value
                     if event.value
                     else EventType.MOUSE_BUTTON_RELEASE.value
                 )
-                device_path: str = self._registry.pathForFd_get(device.fd)
+                devicePath: str = self._registry.pathForFd_get(device.fd)
                 payload: dict[str, Any] = {
-                    "event_type": event_type,
+                    "event_type": eventType,
                     "x": x,
                     "y": y,
                     "button": self._button_map(event.code),
-                    "source_device": device_path,
+                    "source_device": devicePath,
                 }
                 self._event_record(payload)
                 return
 
-            if not is_keyboard_device:
+            if not isKeyboardDevice:
                 return
 
             # Treat KEY_* codes (< BTN_MISC) as keyboard events even if device
@@ -462,15 +462,15 @@ class InputDeviceManager:
                 return
 
             pressed: bool = event.value == 1
-            self._modifier_state.update(event.code, pressed)
-            event_type: str = EventType.KEY_PRESS.value if pressed else EventType.KEY_RELEASE.value
-            device_path = self._registry.pathForFd_get(device.fd)
+            self._modifierState.update(event.code, pressed)
+            eventType: str = EventType.KEY_PRESS.value if pressed else EventType.KEY_RELEASE.value
+            devicePath = self._registry.pathForFd_get(device.fd)
             payload: dict[str, Any] = {
-                "event_type": event_type,
+                "event_type": eventType,
                 "keycode": event.code,
                 "keysym": None,
-                "state": self._modifier_state.mask_get(),
-                "source_device": device_path,
+                "state": self._modifierState.mask_get(),
+                "source_device": devicePath,
             }
             self._event_record(payload)
 
@@ -484,8 +484,8 @@ class InputDeviceManager:
         if event.code not in (ecodes.ABS_X, ecodes.ABS_Y):
             return
 
-        width = self._pointer_state._width
-        height = self._pointer_state._height
+        width = self._pointerState._width
+        height = self._pointerState._height
         if width is None or height is None:
             return
 
@@ -495,12 +495,12 @@ class InputDeviceManager:
 
         if event.code == ecodes.ABS_X:
             x = int((event.value - absinfo.min) * (width - 1) / (absinfo.max - absinfo.min))
-            _, y = self._pointer_state.position_get()
-            self._pointer_state.position_set(x, y)
+            _, y = self._pointerState.position_get()
+            self._pointerState.position_set(x, y)
         else:
             y = int((event.value - absinfo.min) * (height - 1) / (absinfo.max - absinfo.min))
-            x, _ = self._pointer_state.position_get()
-            self._pointer_state.position_set(x, y)
+            x, _ = self._pointerState.position_get()
+            self._pointerState.position_set(x, y)
 
     def _event_record(self, payload: dict[str, Any]) -> None:
         """Append an event payload to the queue.
@@ -508,7 +508,7 @@ class InputDeviceManager:
         Args:
             payload: Event payload dictionary
         """
-        self._event_queue.event_add(payload)
+        self._eventQueue.event_add(payload)
 
     def _pointerTrackingSourceEligible_check(self, fd: int) -> bool:
         """Check whether one pointer fd should drive helper pointer state.
@@ -525,17 +525,17 @@ class InputDeviceManager:
             True when this fd is allowed to update helper pointer state.
         """
         now: float = time.time()
-        current_fd: int | None = self._pointer_tracking_fd
-        if current_fd is None:
-            self._pointer_tracking_fd = fd
-            self._pointer_tracking_last_event_at = now
+        currentFd: int | None = self._pointerTrackingFd
+        if currentFd is None:
+            self._pointerTrackingFd = fd
+            self._pointerTrackingLastEventAt = now
             return True
-        if current_fd == fd:
-            self._pointer_tracking_last_event_at = now
+        if currentFd == fd:
+            self._pointerTrackingLastEventAt = now
             return True
-        if (now - self._pointer_tracking_last_event_at) >= _POINTER_SOURCE_SWITCH_IDLE_SECONDS:
-            self._pointer_tracking_fd = fd
-            self._pointer_tracking_last_event_at = now
+        if (now - self._pointerTrackingLastEventAt) >= _POINTER_SOURCE_SWITCH_IDLE_SECONDS:
+            self._pointerTrackingFd = fd
+            self._pointerTrackingLastEventAt = now
             return True
         return False
 
@@ -550,53 +550,53 @@ class InputDeviceManager:
         if value == 0:
             return
 
-        detent_count: int = self._wheelDetentsFromRelEvent_resolve(code=code, value=value)
-        if detent_count == 0:
+        detentCount: int = self._wheelDetentsFromRelEvent_resolve(code=code, value=value)
+        if detentCount == 0:
             return
 
-        step_count: int = abs(detent_count)
-        detent_sign: int = 1 if detent_count > 0 else -1
-        button: int = self._wheelButtonFromDetent_resolve(code=code, detent_sign=detent_sign)
+        stepCount: int = abs(detentCount)
+        detentSign: int = 1 if detentCount > 0 else -1
+        button: int = self._wheelButtonFromDetent_resolve(code=code, detentSign=detentSign)
         if button <= 0:
             return
 
         x: int
         y: int
-        x, y = self._pointer_state.position_get()
-        device_path: str = self._registry.pathForFd_get(device.fd)
+        x, y = self._pointerState.position_get()
+        devicePath: str = self._registry.pathForFd_get(device.fd)
 
-        for _ in range(step_count):
-            press_payload: dict[str, Any] = {
+        for _ in range(stepCount):
+            pressPayload: dict[str, Any] = {
                 "event_type": EventType.MOUSE_BUTTON_PRESS.value,
                 "x": x,
                 "y": y,
                 "button": button,
-                "source_device": device_path,
+                "source_device": devicePath,
             }
-            release_payload: dict[str, Any] = {
+            releasePayload: dict[str, Any] = {
                 "event_type": EventType.MOUSE_BUTTON_RELEASE.value,
                 "x": x,
                 "y": y,
                 "button": button,
-                "source_device": device_path,
+                "source_device": devicePath,
             }
-            self._event_record(press_payload)
-            self._event_record(release_payload)
+            self._event_record(pressPayload)
+            self._event_record(releasePayload)
 
-    def _wheelButtonFromDetent_resolve(self, code: int, detent_sign: int) -> int:
+    def _wheelButtonFromDetent_resolve(self, code: int, detentSign: int) -> int:
         """Resolve X11-style wheel button number from wheel detent direction.
 
         Args:
             code: Relative axis code.
-            detent_sign: Detent direction (+1 or -1).
+            detentSign: Detent direction (+1 or -1).
 
         Returns:
             Wheel button number, or `0` when unsupported.
         """
         if code in (ecodes.REL_WHEEL, ecodes.REL_WHEEL_HI_RES):
-            return 4 if detent_sign > 0 else 5
+            return 4 if detentSign > 0 else 5
         if code in (ecodes.REL_HWHEEL, ecodes.REL_HWHEEL_HI_RES):
-            return 7 if detent_sign > 0 else 6
+            return 7 if detentSign > 0 else 6
         return 0
 
     def _wheelDetentsFromRelEvent_resolve(self, code: int, value: int) -> int:
@@ -627,10 +627,10 @@ class InputDeviceManager:
             return 0
 
         if code == ecodes.REL_WHEEL_HI_RES:
-            self._wheel_vertical_accum += value
+            self._wheelVerticalAccum += value
             return self._wheelDetentsFromAccum_consume(axis="vertical")
         if code == ecodes.REL_HWHEEL_HI_RES:
-            self._wheel_horizontal_accum += value
+            self._wheelHorizontalAccum += value
             return self._wheelDetentsFromAccum_consume(axis="horizontal")
         return 0
 
@@ -643,18 +643,18 @@ class InputDeviceManager:
         Returns:
             Signed detent count consumed from accumulator.
         """
-        accum_value: int = (
-            self._wheel_vertical_accum if axis == "vertical" else self._wheel_horizontal_accum
+        accumValue: int = (
+            self._wheelVerticalAccum if axis == "vertical" else self._wheelHorizontalAccum
         )
-        detents: int = int(accum_value / _WHEEL_HI_RES_STEP_UNITS)
+        detents: int = int(accumValue / _WHEEL_HI_RES_STEP_UNITS)
         if detents == 0:
             return 0
 
-        residual_value: int = accum_value - (detents * _WHEEL_HI_RES_STEP_UNITS)
+        residualValue: int = accumValue - (detents * _WHEEL_HI_RES_STEP_UNITS)
         if axis == "vertical":
-            self._wheel_vertical_accum = residual_value
+            self._wheelVerticalAccum = residualValue
         else:
-            self._wheel_horizontal_accum = residual_value
+            self._wheelHorizontalAccum = residualValue
         return detents
 
     def _button_map(self, code: int) -> int:
@@ -700,7 +700,7 @@ class UInputManager:
             dx: Relative x delta
             dy: Relative y delta
         """
-        if x is not None and y is not None and self._mouse_supports_abs:
+        if x is not None and y is not None and self._mouseSupportsAbs:
             self._mouse.write(ecodes.EV_ABS, ecodes.ABS_X, x)
             self._mouse.write(ecodes.EV_ABS, ecodes.ABS_Y, y)
         else:
@@ -764,8 +764,8 @@ class UInputManager:
         Returns:
             UInput keyboard device.
         """
-        key_codes = sorted(self._keycodes_collect())
-        capabilities = {ecodes.EV_KEY: key_codes}
+        keyCodes = sorted(self._keycodes_collect())
+        capabilities = {ecodes.EV_KEY: keyCodes}
         return UInput(capabilities, name="tx2tx-virtual-keyboard")
 
     def _keycodes_collect(self) -> list[int]:
@@ -800,9 +800,9 @@ class UInputManager:
             ],
             ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL, ecodes.REL_HWHEEL],
         }
-        abs_caps = None
+        absCaps = None
         if self._width is not None and self._height is not None:
-            abs_caps = [
+            absCaps = [
                 (
                     ecodes.ABS_X,
                     AbsInfo(value=0, min=0, max=self._width - 1, fuzz=0, flat=0, resolution=0),
@@ -812,8 +812,8 @@ class UInputManager:
                     AbsInfo(value=0, min=0, max=self._height - 1, fuzz=0, flat=0, resolution=0),
                 ),
             ]
-            capabilities[ecodes.EV_ABS] = abs_caps
-        self._mouse_supports_abs = abs_caps is not None
+            capabilities[ecodes.EV_ABS] = absCaps
+        self._mouseSupportsAbs = absCaps is not None
         return UInput(capabilities, name="tx2tx-virtual-mouse")
 
 
@@ -828,16 +828,16 @@ class WaylandHelperDaemon:
             height: Screen height in pixels
             devices: Optional list of device paths
         """
-        resolved_width: int | None
-        resolved_height: int | None
-        resolved_width, resolved_height = self._screenGeometryWithFallback_resolve(width, height)
-        self._width = resolved_width
-        self._height = resolved_height
-        self._device_manager = InputDeviceManager(
-            device_paths=devices, width=resolved_width, height=resolved_height
+        resolvedWidth: int | None
+        resolvedHeight: int | None
+        resolvedWidth, resolvedHeight = self._screenGeometryWithFallback_resolve(width, height)
+        self._width = resolvedWidth
+        self._height = resolvedHeight
+        self._deviceManager = InputDeviceManager(
+            devicePaths=devices, width=resolvedWidth, height=resolvedHeight
         )
-        self._uinput = UInputManager(width=resolved_width, height=resolved_height)
-        self._command_handlers = self._commandHandlers_get()
+        self._uinput = UInputManager(width=resolvedWidth, height=resolvedHeight)
+        self._commandHandlers = self._commandHandlers_get()
 
     def _screenGeometryWithFallback_resolve(
         self, width: int | None, height: int | None
@@ -859,12 +859,12 @@ class WaylandHelperDaemon:
         if fallback is None:
             return width, height
 
-        fallback_width: int
-        fallback_height: int
-        fallback_width, fallback_height = fallback
-        resolved_width: int = width if width is not None else fallback_width
-        resolved_height: int = height if height is not None else fallback_height
-        return resolved_width, resolved_height
+        fallbackWidth: int
+        fallbackHeight: int
+        fallbackWidth, fallbackHeight = fallback
+        resolvedWidth: int = width if width is not None else fallbackWidth
+        resolvedHeight: int = height if height is not None else fallbackHeight
+        return resolvedWidth, resolvedHeight
 
     def run(self) -> None:
         """Run the command loop.
@@ -895,10 +895,10 @@ class WaylandHelperDaemon:
         Returns:
             Command result payload.
         """
-        command_handler = self._command_handlers.get(cmd)
-        if command_handler is None:
+        commandHandler = self._commandHandlers.get(cmd)
+        if commandHandler is None:
             raise ValueError(f"Unknown command: {cmd}")
-        return command_handler(payload)
+        return commandHandler(payload)
 
     def _commandHandlers_get(self) -> dict[str, Any]:
         """Build command dispatch table for helper protocol.
@@ -964,7 +964,7 @@ class WaylandHelperDaemon:
         _ = payload
         x: int
         y: int
-        x, y = self._device_manager.pointerPosition_get()
+        x, y = self._deviceManager.pointerPosition_get()
         return {"x": x, "y": y}
 
     def _cmdCursorPositionSet_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -978,7 +978,7 @@ class WaylandHelperDaemon:
         """
         x: int = int(payload["x"])
         y: int = int(payload["y"])
-        self._device_manager.pointerPosition_set(x, y)
+        self._deviceManager.pointerPosition_set(x, y)
         self._uinput.mouse_move(x=x, y=y)
         return {}
 
@@ -992,7 +992,7 @@ class WaylandHelperDaemon:
             Pointer grab stats.
         """
         _ = payload
-        return self._device_manager.pointer_grab()
+        return self._deviceManager.pointer_grab()
 
     def _cmdPointerUngrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle pointer ungrab command.
@@ -1004,7 +1004,7 @@ class WaylandHelperDaemon:
             Pointer ungrab stats.
         """
         _ = payload
-        return self._device_manager.pointer_ungrab()
+        return self._deviceManager.pointer_ungrab()
 
     def _cmdKeyboardGrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle keyboard grab command.
@@ -1016,7 +1016,7 @@ class WaylandHelperDaemon:
             Keyboard grab stats.
         """
         _ = payload
-        return self._device_manager.keyboard_grab()
+        return self._deviceManager.keyboard_grab()
 
     def _cmdKeyboardUngrab_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle keyboard ungrab command.
@@ -1028,7 +1028,7 @@ class WaylandHelperDaemon:
             Keyboard ungrab stats.
         """
         _ = payload
-        return self._device_manager.keyboard_ungrab()
+        return self._deviceManager.keyboard_ungrab()
 
     def _cmdCursorHide_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle cursor hide command.
@@ -1071,9 +1071,9 @@ class WaylandHelperDaemon:
         """
         _ = payload
         events: list[dict[str, Any]]
-        modifier_state: int
-        events, modifier_state = self._device_manager.inputEvents_read()
-        return {"events": events, "modifier_state": modifier_state}
+        modifierState: int
+        events, modifierState = self._deviceManager.inputEvents_read()
+        return {"events": events, "modifier_state": modifierState}
 
     def _cmdInjectMouse_handle(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Handle mouse injection command.
@@ -1158,8 +1158,8 @@ class WaylandHelperDaemon:
         try:
             with open("/sys/class/graphics/fb0/virtual_size") as handle:
                 data = handle.read().strip()
-            width_str, height_str = data.split(",")
-            return int(width_str), int(height_str)
+            widthStr, heightStr = data.split(",")
+            return int(widthStr), int(heightStr)
         except Exception:
             return None
 
@@ -1169,19 +1169,19 @@ class WaylandHelperDaemon:
         Args:
             payload: Mouse event payload
         """
-        event_type = payload.get("event_type")
-        if event_type == EventType.MOUSE_MOVE.value:
+        eventType = payload.get("event_type")
+        if eventType == EventType.MOUSE_MOVE.value:
             x = payload.get("x")
             y = payload.get("y")
             self._uinput.mouse_move(x=x, y=y)
             return
-        if event_type == EventType.MOUSE_BUTTON_PRESS.value:
+        if eventType == EventType.MOUSE_BUTTON_PRESS.value:
             self._uinput.mouse_button(int(payload["button"]), True)
             return
-        if event_type == EventType.MOUSE_BUTTON_RELEASE.value:
+        if eventType == EventType.MOUSE_BUTTON_RELEASE.value:
             self._uinput.mouse_button(int(payload["button"]), False)
             return
-        raise ValueError(f"Unsupported mouse event: {event_type}")
+        raise ValueError(f"Unsupported mouse event: {eventType}")
 
     def _inject_key(self, payload: dict[str, Any]) -> None:
         """Inject key event through uinput.
@@ -1189,15 +1189,15 @@ class WaylandHelperDaemon:
         Args:
             payload: Key event payload
         """
-        event_type = payload.get("event_type")
+        eventType = payload.get("event_type")
         keycode = int(payload["keycode"])
-        if event_type == EventType.KEY_PRESS.value:
+        if eventType == EventType.KEY_PRESS.value:
             self._uinput.key(keycode, True)
             return
-        if event_type == EventType.KEY_RELEASE.value:
+        if eventType == EventType.KEY_RELEASE.value:
             self._uinput.key(keycode, False)
             return
-        raise ValueError(f"Unsupported key event: {event_type}")
+        raise ValueError(f"Unsupported key event: {eventType}")
 
     def _respond_ok(self, result: Any) -> None:
         """Write a success response to stdout.

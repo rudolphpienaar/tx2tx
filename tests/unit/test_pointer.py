@@ -24,7 +24,7 @@ class TestPointerTrackerVelocityCalculation:
     def tracker(self, mock_display_manager):
         """Create PointerTracker with mocked display"""
         return PointerTracker(
-            display_manager=mock_display_manager, edge_threshold=5, velocity_threshold=100.0
+            displayManager=mock_display_manager, edgeThreshold=5, velocityThreshold=100.0
         )
 
     def test_velocity_calculate_insufficient_samples(self, tracker):
@@ -34,27 +34,27 @@ class TestPointerTrackerVelocityCalculation:
         assert velocity == 0.0
 
         # Add one position (still insufficient, needs 2+)
-        tracker._position_history.append((Position(x=100, y=100), time.time()))
+        tracker._positionHistory.append((Position(x=100, y=100), time.time()))
         velocity = tracker.velocity_calculate()
         assert velocity == 0.0
 
     def test_velocity_calculate_zero_time_delta(self, tracker):
         """Test velocity calculation with zero time delta returns 0"""
-        same_time = time.time()
-        tracker._position_history.append((Position(x=100, y=100), same_time))
-        tracker._position_history.append((Position(x=200, y=200), same_time))
+        sameTime = time.time()
+        tracker._positionHistory.append((Position(x=100, y=100), sameTime))
+        tracker._positionHistory.append((Position(x=200, y=200), sameTime))
 
         velocity = tracker.velocity_calculate()
         assert velocity == 0.0
 
     def test_velocity_calculate_manhattan_distance(self, tracker):
         """Test velocity calculation uses Manhattan distance"""
-        start_time = time.time()
-        end_time = start_time + 1.0  # 1 second elapsed
+        startTime = time.time()
+        endTime = startTime + 1.0  # 1 second elapsed
 
         # Move 100 pixels right, 50 pixels down in 1 second
-        tracker._position_history.append((Position(x=0, y=0), start_time))
-        tracker._position_history.append((Position(x=100, y=50), end_time))
+        tracker._positionHistory.append((Position(x=0, y=0), startTime))
+        tracker._positionHistory.append((Position(x=100, y=50), endTime))
 
         velocity = tracker.velocity_calculate()
 
@@ -64,11 +64,11 @@ class TestPointerTrackerVelocityCalculation:
 
     def test_velocity_calculate_fast_movement(self, tracker):
         """Test velocity calculation for fast pointer movement"""
-        start_time = time.time()
+        startTime = time.time()
 
         # Simulate fast horizontal movement: 500 pixels in 0.5 seconds
-        tracker._position_history.append((Position(x=0, y=100), start_time))
-        tracker._position_history.append((Position(x=500, y=100), start_time + 0.5))
+        tracker._positionHistory.append((Position(x=0, y=100), startTime))
+        tracker._positionHistory.append((Position(x=500, y=100), startTime + 0.5))
 
         velocity = tracker.velocity_calculate()
 
@@ -78,11 +78,11 @@ class TestPointerTrackerVelocityCalculation:
 
     def test_velocity_calculate_slow_movement(self, tracker):
         """Test velocity calculation for slow pointer movement"""
-        start_time = time.time()
+        startTime = time.time()
 
         # Simulate slow movement: 50 pixels in 1 second
-        tracker._position_history.append((Position(x=100, y=100), start_time))
-        tracker._position_history.append((Position(x=125, y=125), start_time + 1.0))
+        tracker._positionHistory.append((Position(x=100, y=100), startTime))
+        tracker._positionHistory.append((Position(x=125, y=125), startTime + 1.0))
 
         velocity = tracker.velocity_calculate()
 
@@ -92,14 +92,14 @@ class TestPointerTrackerVelocityCalculation:
 
     def test_velocity_calculate_multi_sample_history(self, tracker):
         """Test velocity calculation uses oldest and newest samples"""
-        start_time = time.time()
+        startTime = time.time()
 
         # Add multiple samples - velocity should be based on oldest to newest
-        tracker._position_history.append((Position(x=0, y=0), start_time))
-        tracker._position_history.append((Position(x=50, y=0), start_time + 0.25))
-        tracker._position_history.append((Position(x=100, y=0), start_time + 0.5))
-        tracker._position_history.append((Position(x=150, y=0), start_time + 0.75))
-        tracker._position_history.append((Position(x=200, y=0), start_time + 1.0))
+        tracker._positionHistory.append((Position(x=0, y=0), startTime))
+        tracker._positionHistory.append((Position(x=50, y=0), startTime + 0.25))
+        tracker._positionHistory.append((Position(x=100, y=0), startTime + 0.5))
+        tracker._positionHistory.append((Position(x=150, y=0), startTime + 0.75))
+        tracker._positionHistory.append((Position(x=200, y=0), startTime + 1.0))
 
         velocity = tracker.velocity_calculate()
 
@@ -121,7 +121,7 @@ class TestPointerTrackerBoundaryDetection:
     def tracker(self, mock_display_manager):
         """Create PointerTracker with mocked display"""
         return PointerTracker(
-            display_manager=mock_display_manager, edge_threshold=5, velocity_threshold=100.0
+            displayManager=mock_display_manager, edgeThreshold=5, velocityThreshold=100.0
         )
 
     @pytest.fixture
@@ -132,16 +132,16 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_left_edge_with_velocity(self, tracker, screen):
         """Test detection at left edge after edge confirmation+dwell."""
         # Setup velocity history (fast leftward movement)
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.09))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.1))
 
         # Current position at strict left edge
         position = Position(x=0, y=500)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None
@@ -151,16 +151,16 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_right_edge_with_velocity(self, tracker, screen):
         """Test detection at right edge after edge confirmation+dwell."""
         # Setup velocity history (fast rightward movement)
-        start_time = time.time()
-        tracker._position_history.append((Position(x=1700, y=500), start_time))
-        tracker._position_history.append((Position(x=1919, y=500), start_time + 0.09))
-        tracker._position_history.append((Position(x=1919, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=1700, y=500), startTime))
+        tracker._positionHistory.append((Position(x=1919, y=500), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=1919, y=500), startTime + 0.1))
 
         # Current position at strict right edge (width - 1)
         position = Position(x=1919, y=500)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None
@@ -170,15 +170,15 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_top_edge_with_velocity(self, tracker, screen):
         """Test detection at top edge after edge confirmation+dwell."""
         # Setup velocity history (fast upward movement)
-        start_time = time.time()
-        tracker._position_history.append((Position(x=960, y=200), start_time))
-        tracker._position_history.append((Position(x=960, y=0), start_time + 0.09))
-        tracker._position_history.append((Position(x=960, y=0), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=960, y=200), startTime))
+        tracker._positionHistory.append((Position(x=960, y=0), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=960, y=0), startTime + 0.1))
 
         position = Position(x=960, y=0)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None
@@ -188,16 +188,16 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_bottom_edge_with_velocity(self, tracker, screen):
         """Test detection at bottom edge after edge confirmation+dwell."""
         # Setup velocity history (fast downward movement)
-        start_time = time.time()
-        tracker._position_history.append((Position(x=960, y=900), start_time))
-        tracker._position_history.append((Position(x=960, y=1079), start_time + 0.09))
-        tracker._position_history.append((Position(x=960, y=1079), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=960, y=900), startTime))
+        tracker._positionHistory.append((Position(x=960, y=1079), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=960, y=1079), startTime + 0.1))
 
         # Bottom edge: y == height - 1
         position = Position(x=960, y=1079)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None
@@ -207,15 +207,15 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_at_edge_insufficient_velocity(self, tracker, screen):
         """Test edge transition does not depend on velocity anymore."""
         # Setup slow movement (velocity < 100 px/s)
-        start_time = time.time()
-        tracker._position_history.append((Position(x=50, y=500), start_time))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 1.0))  # Only 50 px/s
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=50, y=500), startTime))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 1.0))  # Only 50 px/s
 
         # At left edge with slow movement still transitions after dwell.
         position = Position(x=0, y=500)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
         assert transition is not None
         assert transition.direction == Direction.LEFT
@@ -223,9 +223,9 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_center_screen_with_velocity(self, tracker, screen):
         """Test no transition in center of screen even with velocity"""
         # Setup fast movement
-        start_time = time.time()
-        tracker._position_history.append((Position(x=800, y=500), start_time))
-        tracker._position_history.append((Position(x=960, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=800, y=500), startTime))
+        tracker._positionHistory.append((Position(x=960, y=500), startTime + 0.1))
 
         # Fast movement but not at boundary
         position = Position(x=960, y=500)
@@ -236,9 +236,9 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_exactly_at_threshold(self, tracker, screen):
         """Test no detection at threshold distance when not at strict edge"""
         # Setup velocity history
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=5, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=5, y=500), startTime + 0.1))
 
         # x=5 is not strict edge in strict-edge mode
         position = Position(x=5, y=500)
@@ -249,9 +249,9 @@ class TestPointerTrackerBoundaryDetection:
     def test_boundary_detect_just_inside_threshold(self, tracker, screen):
         """Test no detection just inside boundary threshold"""
         # Setup velocity history
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=6, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=6, y=500), startTime + 0.1))
 
         # x=6 is just outside the left edge threshold (> 5)
         position = Position(x=6, y=500)
@@ -261,31 +261,31 @@ class TestPointerTrackerBoundaryDetection:
 
     def test_boundary_detect_requires_two_consecutive_edge_samples(self, tracker, screen):
         """Test edge transition requires confirmation sample."""
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.1))
 
-        first_transition = tracker.boundary_detect(Position(x=0, y=500), screen)
-        assert first_transition is None
+        firstTransition = tracker.boundary_detect(Position(x=0, y=500), screen)
+        assert firstTransition is None
 
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.12))
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
-        second_transition = tracker.boundary_detect(Position(x=0, y=500), screen)
-        assert second_transition is not None
-        assert second_transition.direction == Direction.LEFT
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.12))
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        secondTransition = tracker.boundary_detect(Position(x=0, y=500), screen)
+        assert secondTransition is not None
+        assert secondTransition.direction == Direction.LEFT
 
     def test_boundary_detect_requires_edge_dwell_time(self, tracker, screen):
         """Test edge transition requires configured continuous dwell duration."""
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.1))
 
-        first_transition = tracker.boundary_detect(Position(x=0, y=500), screen)
-        assert first_transition is None
+        firstTransition = tracker.boundary_detect(Position(x=0, y=500), screen)
+        assert firstTransition is None
 
         # confirmation samples satisfied but dwell not elapsed yet
-        second_transition = tracker.boundary_detect(Position(x=0, y=500), screen)
-        assert second_transition is None
+        secondTransition = tracker.boundary_detect(Position(x=0, y=500), screen)
+        assert secondTransition is None
 
 
 class TestPointerTrackerEdgeCases:
@@ -299,40 +299,40 @@ class TestPointerTrackerEdgeCases:
     def test_custom_velocity_threshold(self, mock_display_manager):
         """Test tracker with custom velocity threshold"""
         tracker = PointerTracker(
-            display_manager=mock_display_manager,
-            edge_threshold=10,
-            velocity_threshold=500.0,  # Much higher threshold
+            displayManager=mock_display_manager,
+            edgeThreshold=10,
+            velocityThreshold=500.0,  # Much higher threshold
         )
 
-        assert tracker._velocity_threshold == 500.0
-        assert tracker._edge_threshold == 10
+        assert tracker._velocityThreshold == 500.0
+        assert tracker._edgeThreshold == 10
 
     def test_default_velocity_threshold(self, mock_display_manager):
         """Test tracker uses default velocity threshold when not specified"""
-        tracker = PointerTracker(display_manager=mock_display_manager, edge_threshold=5)
+        tracker = PointerTracker(displayManager=mock_display_manager, edgeThreshold=5)
 
         # Should use settings.DEFAULT_VELOCITY_THRESHOLD (100.0)
-        assert tracker._velocity_threshold == 100.0
+        assert tracker._velocityThreshold == 100.0
 
     def test_zero_edge_threshold(self, mock_display_manager):
         """Test boundary detection with zero edge threshold"""
         tracker = PointerTracker(
-            display_manager=mock_display_manager, edge_threshold=0, velocity_threshold=100.0
+            displayManager=mock_display_manager, edgeThreshold=0, velocityThreshold=100.0
         )
 
         screen = Screen(width=1920, height=1080)
 
         # Setup velocity
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=500), start_time))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.09))
-        tracker._position_history.append((Position(x=0, y=500), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=500), startTime))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=0, y=500), startTime + 0.1))
 
         # Should detect at x=0 after confirmation+dwell
         position = Position(x=0, y=500)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None
@@ -340,29 +340,29 @@ class TestPointerTrackerEdgeCases:
 
     def test_positionLast_get_initially_none(self, mock_display_manager):
         """Test last position is None initially"""
-        tracker = PointerTracker(display_manager=mock_display_manager, edge_threshold=5)
+        tracker = PointerTracker(displayManager=mock_display_manager, edgeThreshold=5)
 
         assert tracker.positionLast_get() is None
 
     def test_corner_positions_prioritize_horizontal(self, mock_display_manager):
         """Test that corner positions are detected correctly (left/right checked first)"""
         tracker = PointerTracker(
-            display_manager=mock_display_manager, edge_threshold=5, velocity_threshold=100.0
+            displayManager=mock_display_manager, edgeThreshold=5, velocityThreshold=100.0
         )
 
         screen = Screen(width=1920, height=1080)
 
         # Setup velocity
-        start_time = time.time()
-        tracker._position_history.append((Position(x=200, y=200), start_time))
-        tracker._position_history.append((Position(x=0, y=0), start_time + 0.09))
-        tracker._position_history.append((Position(x=0, y=0), start_time + 0.1))
+        startTime = time.time()
+        tracker._positionHistory.append((Position(x=200, y=200), startTime))
+        tracker._positionHistory.append((Position(x=0, y=0), startTime + 0.09))
+        tracker._positionHistory.append((Position(x=0, y=0), startTime + 0.1))
 
         # Top-left corner - should detect LEFT (checked before TOP) after dwell.
         position = Position(x=0, y=0)
-        first_transition = tracker.boundary_detect(position, screen)
-        assert first_transition is None
-        tracker._edge_contact_started_at = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        firstTransition = tracker.boundary_detect(position, screen)
+        assert firstTransition is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
         transition = tracker.boundary_detect(position, screen)
 
         assert transition is not None

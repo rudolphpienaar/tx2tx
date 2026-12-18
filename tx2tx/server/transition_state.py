@@ -83,9 +83,9 @@ class PanicKeyCheckProtocol(Protocol):
     def __call__(
         self,
         events: list[InputEvent],
-        panic_keysyms: set[int],
-        required_modifiers: int,
-        current_modifiers: int,
+        panicKeysyms: set[int],
+        requiredModifiers: int,
+        currentModifiers: int,
     ) -> bool:
         """Return True when panic key sequence is active."""
         ...
@@ -96,9 +96,9 @@ class JumpHotkeyEventsProcessProtocol(Protocol):
 
     def __call__(
         self,
-        input_events: list[InputEvent],
-        modifier_state: int,
-        jump_hotkey: JumpHotkeyConfigProtocol,
+        inputEvents: list[InputEvent],
+        modifierState: int,
+        jumpHotkey: JumpHotkeyConfigProtocol,
     ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
         """Return filtered events and optional jump action."""
         ...
@@ -111,11 +111,11 @@ class JumpHotkeyActionApplyProtocol(Protocol):
         self,
         action: JumpHotkeyAction,
         network: ServerNetwork,
-        display_manager: DisplayBackend,
-        pointer_tracker: PointerTracker,
-        screen_geometry: Screen,
+        displayManager: DisplayBackend,
+        pointerTracker: PointerTracker,
+        screenGeometry: Screen,
         position: Position,
-        context_to_client: dict[ScreenContext, str],
+        contextToClient: dict[ScreenContext, str],
     ) -> bool:
         """Apply resolved jump action and return handled state."""
         ...
@@ -126,10 +126,10 @@ class StateRevertToCenterProtocol(Protocol):
 
     def __call__(
         self,
-        display_manager: DisplayBackend,
-        screen_geometry: Screen,
+        displayManager: DisplayBackend,
+        screenGeometry: Screen,
         position: Position,
-        pointer_tracker: PointerTracker,
+        pointerTracker: PointerTracker,
     ) -> None:
         """Revert server from REMOTE context back to CENTER."""
         ...
@@ -140,8 +140,8 @@ class RemoteWarpEnforcementApplyProtocol(Protocol):
 
     def __call__(
         self,
-        display_manager: DisplayBackend,
-        screen_geometry: Screen,
+        displayManager: DisplayBackend,
+        screenGeometry: Screen,
         position: Position,
         x11native: bool,
     ) -> bool:
@@ -155,11 +155,11 @@ class RemoteInputEventsSendProtocol(Protocol):
     def __call__(
         self,
         network: ServerNetwork,
-        target_client_name: str,
-        screen_geometry: Screen,
-        input_events: list[InputEvent],
-        display_manager: DisplayBackend,
-        pointer_tracker: PointerTracker,
+        targetClientName: str,
+        screenGeometry: Screen,
+        inputEvents: list[InputEvent],
+        displayManager: DisplayBackend,
+        pointerTracker: PointerTracker,
         position: Position,
     ) -> None:
         """Forward input events to remote destination."""
@@ -203,19 +203,19 @@ def contextFromDirection_get(direction: Direction) -> ScreenContext | None:
     Returns:
         Target logical context or `None` when direction is unsupported.
     """
-    direction_to_context: dict[Direction, ScreenContext] = {
+    directionToContext: dict[Direction, ScreenContext] = {
         Direction.LEFT: ScreenContext.WEST,
         Direction.RIGHT: ScreenContext.EAST,
         Direction.TOP: ScreenContext.NORTH,
         Direction.BOTTOM: ScreenContext.SOUTH,
     }
-    return direction_to_context.get(direction)
+    return directionToContext.get(direction)
 
 
 def transitionTargetClient_resolve(
     network: ServerNetwork,
-    new_context: ScreenContext,
-    context_to_client: dict[ScreenContext, str],
+    newContext: ScreenContext,
+    contextToClient: dict[ScreenContext, str],
     logger: LoggerProtocol,
 ) -> tuple[str, ClientConnection] | None:
     """Resolve connected target client for a requested context.
@@ -223,186 +223,186 @@ def transitionTargetClient_resolve(
     Args:
         network:
             Active server network.
-        new_context:
+        newContext:
             Desired destination context.
-        context_to_client:
+        contextToClient:
             Configured context-to-client routing map.
         logger:
             Runtime logger.
 
     Returns:
-        `(target_client_name, target_client_connection)` or `None`.
+        `(targetClientName, target_client_connection)` or `None`.
     """
-    target_client_name: str | None = context_to_client.get(new_context)
-    if not target_client_name:
-        logger.error("No client configured for %s", new_context.value)
+    targetClientName: str | None = contextToClient.get(newContext)
+    if not targetClientName:
+        logger.error("No client configured for %s", newContext.value)
         return None
 
-    target_client: ClientConnection | None = network.clientByName_get(target_client_name)
-    if target_client is None:
-        connected_names: list[str | None] = [client.name for client in network.clients]
+    targetClient: ClientConnection | None = network.clientByName_get(targetClientName)
+    if targetClient is None:
+        connectedNames: list[str | None] = [client.name for client in network.clients]
         logger.error(
             "Transition blocked: target '%s' unresolved. Connected clients: %s",
-            target_client_name,
-            connected_names,
+            targetClientName,
+            connectedNames,
         )
         return None
-    return target_client_name, target_client
+    return targetClientName, targetClient
 
 
 def transitionParkingPosition_get(
     direction: Direction,
-    transition_position: Position,
-    screen_geometry: Screen,
+    transitionPosition: Position,
+    screenGeometry: Screen,
 ) -> Position:
     """Compute local parking position after CENTER->REMOTE transition.
 
     Args:
         direction:
             Boundary direction that triggered transition.
-        transition_position:
+        transitionPosition:
             Pointer position at boundary crossing.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
 
     Returns:
         Cursor parking position near opposite edge for compositor containment.
     """
-    parking_offset: int = 30
+    parkingOffset: int = 30
     if direction == Direction.LEFT:
-        return Position(x=screen_geometry.width - parking_offset, y=transition_position.y)
+        return Position(x=screenGeometry.width - parkingOffset, y=transitionPosition.y)
     if direction == Direction.RIGHT:
-        return Position(x=parking_offset, y=transition_position.y)
+        return Position(x=parkingOffset, y=transitionPosition.y)
     if direction == Direction.TOP:
-        return Position(x=transition_position.x, y=screen_geometry.height - parking_offset)
-    return Position(x=transition_position.x, y=parking_offset)
+        return Position(x=transitionPosition.x, y=screenGeometry.height - parkingOffset)
+    return Position(x=transitionPosition.x, y=parkingOffset)
 
 
 def _parkingPositionFromContext_get(
-    target_context: ScreenContext,
+    targetContext: ScreenContext,
     position: Position,
-    screen_geometry: Screen,
-    center_parking_enabled: bool = False,
+    screenGeometry: Screen,
+    centerParkingEnabled: bool = False,
 ) -> Position:
     """Resolve parking position for explicit target context.
 
     Args:
-        target_context:
+        targetContext:
             Destination context.
         position:
             Current pointer position.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
-        center_parking_enabled:
+        centerParkingEnabled:
             Whether to park at local screen center instead of context seam.
 
     Returns:
         Parking position for immediate REMOTE context entry.
     """
-    if center_parking_enabled:
+    if centerParkingEnabled:
         return Position(
-            x=screen_geometry.width // 2,
-            y=screen_geometry.height // 2,
+            x=screenGeometry.width // 2,
+            y=screenGeometry.height // 2,
         )
-    if target_context == ScreenContext.WEST:
-        return Position(x=screen_geometry.width - 30, y=position.y)
-    if target_context == ScreenContext.EAST:
+    if targetContext == ScreenContext.WEST:
+        return Position(x=screenGeometry.width - 30, y=position.y)
+    if targetContext == ScreenContext.EAST:
         return Position(x=30, y=position.y)
-    if target_context == ScreenContext.NORTH:
-        return Position(x=position.x, y=screen_geometry.height - 30)
+    if targetContext == ScreenContext.NORTH:
+        return Position(x=position.x, y=screenGeometry.height - 30)
     return Position(x=position.x, y=30)
 
 
 def remoteContextEnter_process(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
-    target_context: ScreenContext,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
+    targetContext: ScreenContext,
     position: Position,
-    context_to_client: dict[ScreenContext, str],
-    server_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
-    center_parking_enabled: bool = False,
+    centerParkingEnabled: bool = False,
 ) -> bool:
     """Transition from CENTER into specific REMOTE context.
 
     Args:
         network:
             Active server network.
-        display_manager:
+        displayManager:
             Display backend used for pointer/input grabs.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker to reset after warp.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
-        target_context:
+        targetContext:
             Destination REMOTE context.
         position:
             Current pointer position.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
-        center_parking_enabled:
+        centerParkingEnabled:
             Whether to park pointer at local screen center on entry.
 
     Returns:
         `True` when transition succeeds, otherwise `False`.
     """
-    if target_context == ScreenContext.CENTER:
+    if targetContext == ScreenContext.CENTER:
         return True
 
-    resolved_target: tuple[str, ClientConnection] | None = transitionTargetClient_resolve(
+    resolvedTarget: tuple[str, ClientConnection] | None = transitionTargetClient_resolve(
         network=network,
-        new_context=target_context,
-        context_to_client=context_to_client,
+        newContext=targetContext,
+        contextToClient=contextToClient,
         logger=logger,
     )
-    if resolved_target is None:
+    if resolvedTarget is None:
         return False
 
-    target_client_name: str = resolved_target[0]
-    warp_pos: Position = _parkingPositionFromContext_get(
-        target_context=target_context,
+    targetClientName: str = resolvedTarget[0]
+    warpPos: Position = _parkingPositionFromContext_get(
+        targetContext=targetContext,
         position=position,
-        screen_geometry=screen_geometry,
-        center_parking_enabled=center_parking_enabled,
+        screenGeometry=screenGeometry,
+        centerParkingEnabled=centerParkingEnabled,
     )
 
-    server_state.context = target_context
-    server_state.active_remote_client_name = target_client_name
-    logger.debug("[CONTEXT] Changed to %s", target_context.value.upper())
+    serverState.context = targetContext
+    serverState.activeRemoteClientName = targetClientName
+    logger.debug("[CONTEXT] Changed to %s", targetContext.value.upper())
     logger.info(
         "[WARP] Parking cursor at (%s, %s) for %s",
-        warp_pos.x,
-        warp_pos.y,
-        target_context.value,
+        warpPos.x,
+        warpPos.y,
+        targetContext.value,
     )
 
-    display_manager.cursorPosition_set(warp_pos)
-    display_manager.keyboard_grab()
-    display_manager.pointer_grab()
-    display_manager.cursor_hide()
+    displayManager.cursorPosition_set(warpPos)
+    displayManager.keyboard_grab()
+    displayManager.pointer_grab()
+    displayManager.cursor_hide()
 
-    pointer_tracker.reset()
-    server_state.last_sent_position = None
-    server_state.last_remote_switch_time = time.time()
-    logger.info("[STATE] → %s context", target_context.value.upper())
+    pointerTracker.reset()
+    serverState.lastSentPosition = None
+    serverState.lastRemoteSwitchTime = time.time()
+    logger.info("[STATE] → %s context", targetContext.value.upper())
     return True
 
 
 def jumpHotkeyAction_apply(
     action: JumpHotkeyAction,
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     position: Position,
-    context_to_client: dict[ScreenContext, str],
-    server_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
     state_revertToCenter: StateRevertToCenterProtocol,
 ) -> bool:
@@ -413,17 +413,17 @@ def jumpHotkeyAction_apply(
             Requested hotkey action (`ScreenContext` jump or keyboard re-sync).
         network:
             Active server network.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
@@ -435,53 +435,53 @@ def jumpHotkeyAction_apply(
     """
     if action == "keyboard_resync":
         logger.info("[HOTKEY] Forcing keyboard re-sync")
-        display_manager.keyboard_ungrab()
-        display_manager.keyboard_grab()
+        displayManager.keyboard_ungrab()
+        displayManager.keyboard_grab()
         return True
 
-    target_context: ScreenContext = action
-    if target_context == ScreenContext.CENTER:
-        if server_state.context != ScreenContext.CENTER:
+    targetContext: ScreenContext = action
+    if targetContext == ScreenContext.CENTER:
+        if serverState.context != ScreenContext.CENTER:
             logger.info("[HOTKEY] Jumping to CENTER")
-            state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+            state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
         return True
 
-    if server_state.context != ScreenContext.CENTER and server_state.context != target_context:
+    if serverState.context != ScreenContext.CENTER and serverState.context != targetContext:
         logger.info(
             "[HOTKEY] Switching remote context %s -> %s",
-            server_state.context.value.upper(),
-            target_context.value.upper(),
+            serverState.context.value.upper(),
+            targetContext.value.upper(),
         )
-        state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
-        position = pointer_tracker.position_query()
+        state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
+        position = pointerTracker.position_query()
 
-    if server_state.context == target_context:
+    if serverState.context == targetContext:
         return True
 
-    logger.info("[HOTKEY] Jumping to %s", target_context.value.upper())
+    logger.info("[HOTKEY] Jumping to %s", targetContext.value.upper())
     return remoteContextEnter_process(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
-        target_context=target_context,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
+        targetContext=targetContext,
         position=position,
-        context_to_client=context_to_client,
-        server_state=server_state,
+        contextToClient=contextToClient,
+        serverState=serverState,
         logger=logger,
-        center_parking_enabled=True,
+        centerParkingEnabled=True,
     )
 
 
 def centerContext_process(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     position: Position,
     velocity: float,
-    context_to_client: dict[ScreenContext, str],
-    server_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Process CENTER-context boundary transitions.
@@ -489,32 +489,32 @@ def centerContext_process(
     Args:
         network:
             Active server network.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
         velocity:
             Current pointer velocity.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
-    if _hysteresisActive_check(server_state):
+    if _hysteresisActive_check(serverState):
         return
 
-    transition = pointer_tracker.boundary_detect(position, screen_geometry)
+    transition = pointerTracker.boundary_detect(position, screenGeometry)
     if transition is None:
         return
 
-    target_context: ScreenContext | None = contextFromDirection_get(transition.direction)
-    if target_context is None:
+    targetContext: ScreenContext | None = contextFromDirection_get(transition.direction)
+    if targetContext is None:
         logger.error("Invalid transition direction: %s", transition.direction)
         return
 
@@ -522,76 +522,76 @@ def centerContext_process(
         transition.position,
         transition.direction,
         velocity,
-        target_context,
+        targetContext,
         logger,
     )
     _transitionEnter_attempt(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
-        transition_position=transition.position,
-        target_context=target_context,
-        context_to_client=context_to_client,
-        server_state=server_state,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
+        transitionPosition=transition.position,
+        targetContext=targetContext,
+        contextToClient=contextToClient,
+        serverState=serverState,
         logger=logger,
     )
 
 
-def _hysteresisActive_check(server_state: RuntimeStateProtocol) -> bool:
+def _hysteresisActive_check(serverState: RuntimeStateProtocol) -> bool:
     """Check whether center transition hysteresis is currently active.
 
     Args:
-        server_state:
+        serverState:
             Mutable server state singleton.
 
     Returns:
         `True` when hysteresis delay has not elapsed.
     """
-    elapsed_since_center_switch: float = time.time() - server_state.last_center_switch_time
-    return elapsed_since_center_switch < settings.HYSTERESIS_DELAY_SEC
+    elapsedSinceCenterSwitch: float = time.time() - serverState.lastCenterSwitchTime
+    return elapsedSinceCenterSwitch < settings.HYSTERESIS_DELAY_SEC
 
 
 def _transitionTelemetry_log(
-    transition_position: Position,
-    transition_direction: Direction,
+    transitionPosition: Position,
+    transitionDirection: Direction,
     velocity: float,
-    target_context: ScreenContext,
+    targetContext: ScreenContext,
     logger: LoggerProtocol,
 ) -> None:
     """Emit transition telemetry for edge crossing event.
 
     Args:
-        transition_position:
+        transitionPosition:
             Boundary crossing position.
-        transition_direction:
+        transitionDirection:
             Crossing direction.
         velocity:
             Pointer velocity at crossing.
-        target_context:
+        targetContext:
             Destination context.
         logger:
             Runtime logger.
     """
     logger.info(
         "[TRANSITION] Boundary crossed: pos=(%s,%s), velocity=%.1fpx/s, direction=%s, CENTER → %s",
-        transition_position.x,
-        transition_position.y,
+        transitionPosition.x,
+        transitionPosition.y,
         velocity,
-        transition_direction.value.upper(),
-        target_context.value.upper(),
+        transitionDirection.value.upper(),
+        targetContext.value.upper(),
     )
 
 
 def _transitionEnter_attempt(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
-    transition_position: Position,
-    target_context: ScreenContext,
-    context_to_client: dict[ScreenContext, str],
-    server_state: RuntimeStateProtocol,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
+    transitionPosition: Position,
+    targetContext: ScreenContext,
+    contextToClient: dict[ScreenContext, str],
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Attempt REMOTE context entry and apply safety rollback on failure.
@@ -599,83 +599,83 @@ def _transitionEnter_attempt(
     Args:
         network:
             Active server network.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
-        transition_position:
+        transitionPosition:
             Boundary crossing position.
-        target_context:
+        targetContext:
             Desired destination context.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
     try:
-        start_time: float = time.time()
-        transition_success: bool = remoteContextEnter_process(
+        startTime: float = time.time()
+        transitionSuccess: bool = remoteContextEnter_process(
             network=network,
-            display_manager=display_manager,
-            pointer_tracker=pointer_tracker,
-            screen_geometry=screen_geometry,
-            target_context=target_context,
-            position=transition_position,
-            context_to_client=context_to_client,
-            server_state=server_state,
+            displayManager=displayManager,
+            pointerTracker=pointerTracker,
+            screenGeometry=screenGeometry,
+            targetContext=targetContext,
+            position=transitionPosition,
+            contextToClient=contextToClient,
+            serverState=serverState,
             logger=logger,
-            center_parking_enabled=False,
+            centerParkingEnabled=False,
         )
-        if not transition_success:
+        if not transitionSuccess:
             return
-        logger.info("[TIMING] transition_enter: %.3f sec", time.time() - start_time)
+        logger.info("[TIMING] transition_enter: %.3f sec", time.time() - startTime)
     except Exception as exc:
         logger.error("Transition failed: %s", exc, exc_info=True)
-        _transitionFailure_recover(display_manager, server_state, logger)
+        _transitionFailure_recover(displayManager, serverState, logger)
 
 
 def _transitionFailure_recover(
-    display_manager: DisplayBackend,
-    server_state: RuntimeStateProtocol,
+    displayManager: DisplayBackend,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Recover to CENTER state after transition setup failure.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
     try:
-        display_manager.keyboard_ungrab()
-        display_manager.pointer_ungrab()
-        display_manager.cursor_show()
+        displayManager.keyboard_ungrab()
+        displayManager.pointer_ungrab()
+        displayManager.cursor_show()
     except Exception:
         pass
-    server_state.context = ScreenContext.CENTER
-    server_state.active_remote_client_name = None
-    server_state.last_center_switch_time = time.time()
+    serverState.context = ScreenContext.CENTER
+    serverState.activeRemoteClientName = None
+    serverState.lastCenterSwitchTime = time.time()
     logger.warning("Reverted to CENTER after failed transition")
 
 
 def remoteTargetClientName_get(
-    context_to_client: dict[ScreenContext, str],
-    server_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> str | None:
     """Resolve active remote target client name from state and mapping.
 
     Args:
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
@@ -683,41 +683,41 @@ def remoteTargetClientName_get(
     Returns:
         Active target client name or `None`.
     """
-    context_target_name: str | None = context_to_client.get(server_state.context)
-    if context_target_name is not None:
-        if server_state.active_remote_client_name != context_target_name:
-            if server_state.active_remote_client_name is not None:
+    contextTargetName: str | None = contextToClient.get(serverState.context)
+    if contextTargetName is not None:
+        if serverState.activeRemoteClientName != contextTargetName:
+            if serverState.activeRemoteClientName is not None:
                 logger.warning(
                     "Correcting stale remote target '%s' -> '%s' for context '%s'",
-                    server_state.active_remote_client_name,
-                    context_target_name,
-                    server_state.context.value,
+                    serverState.activeRemoteClientName,
+                    contextTargetName,
+                    serverState.context.value,
                 )
-            server_state.active_remote_client_name = context_target_name
-        return context_target_name
-    return server_state.active_remote_client_name
+            serverState.activeRemoteClientName = contextTargetName
+        return contextTargetName
+    return serverState.activeRemoteClientName
 
 
 def remoteWarpEnforcement_apply(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
     x11native: bool,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
     """Enforce early REMOTE warp when compositor drifts pointer post-transition.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
         x11native:
             Native X11 mode flag.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
@@ -727,29 +727,29 @@ def remoteWarpEnforcement_apply(
     """
     if not settings.REMOTE_WARP_ENFORCEMENT_ENABLED:
         return False
-    if x11native or display_manager.session_isNative_check():
+    if x11native or displayManager.session_isNative_check():
         return False
-    if (time.time() - server_state.last_remote_switch_time) >= 0.5:
+    if (time.time() - serverState.lastRemoteSwitchTime) >= 0.5:
         return False
 
-    target_pos: Position | None = _remoteEnforcementTargetPosition_get(
-        server_state.context,
+    targetPos: Position | None = _remoteEnforcementTargetPosition_get(
+        serverState.context,
         position,
-        screen_geometry,
+        screenGeometry,
     )
-    if target_pos is None:
+    if targetPos is None:
         return False
-    if abs(position.x - target_pos.x) <= 100:
+    if abs(position.x - targetPos.x) <= 100:
         return False
 
     logger.info(
         "[ENFORCE] Cursor at (%s,%s), enforcing warp to (%s,%s)",
         position.x,
         position.y,
-        target_pos.x,
-        target_pos.y,
+        targetPos.x,
+        targetPos.y,
     )
-    display_manager.cursorPosition_set(target_pos)
+    displayManager.cursorPosition_set(targetPos)
     time.sleep(0.01)
     return True
 
@@ -757,7 +757,7 @@ def remoteWarpEnforcement_apply(
 def _remoteEnforcementTargetPosition_get(
     context: ScreenContext,
     position: Position,
-    screen_geometry: Screen,
+    screenGeometry: Screen,
 ) -> Position | None:
     """Resolve temporary enforcement target for current REMOTE context.
 
@@ -766,14 +766,14 @@ def _remoteEnforcementTargetPosition_get(
             Active remote context.
         position:
             Current pointer position.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
 
     Returns:
         Enforcement target position or `None` when not applicable.
     """
     if context == ScreenContext.WEST:
-        return Position(x=screen_geometry.width - 3, y=position.y)
+        return Position(x=screenGeometry.width - 3, y=position.y)
     if context == ScreenContext.EAST:
         return Position(x=2, y=position.y)
     return None
@@ -782,7 +782,7 @@ def _remoteEnforcementTargetPosition_get(
 def remoteReturnBoundary_check(
     context: ScreenContext,
     position: Position,
-    screen_geometry: Screen,
+    screenGeometry: Screen,
 ) -> bool:
     """Check if pointer reached REMOTE->CENTER return boundary.
 
@@ -791,18 +791,18 @@ def remoteReturnBoundary_check(
             Active remote context.
         position:
             Current pointer position.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
 
     Returns:
         `True` when return boundary is reached.
     """
     if context == ScreenContext.WEST:
-        return position.x >= screen_geometry.width - 1
+        return position.x >= screenGeometry.width - 1
     if context == ScreenContext.EAST:
         return position.x <= 0
     if context == ScreenContext.NORTH:
-        return position.y >= screen_geometry.height - 1
+        return position.y >= screenGeometry.height - 1
     if context == ScreenContext.SOUTH:
         return position.y <= 0
     return False
@@ -810,13 +810,13 @@ def remoteReturnBoundary_check(
 
 def remoteReturn_process(
     network: ServerNetwork,
-    target_client_name: str | None,
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    targetClientName: str | None,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
-    pointer_tracker: PointerTracker,
+    pointerTracker: PointerTracker,
     state_revertToCenter: StateRevertToCenterProtocol,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Process REMOTE->CENTER return transition.
@@ -824,84 +824,84 @@ def remoteReturn_process(
     Args:
         network:
             Active server network.
-        target_client_name:
+        targetClientName:
             Current destination client name.
-        display_manager:
+        displayManager:
             Display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
         state_revertToCenter:
             CENTER safety revert callback.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
     logger.info(
         "[BOUNDARY] Returning from %s at (%s, %s)",
-        server_state.context.value.upper(),
+        serverState.context.value.upper(),
         position.x,
         position.y,
     )
     try:
-        _remoteSoftwareCursor_hide(network, target_client_name)
-        state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+        _remoteSoftwareCursor_hide(network, targetClientName)
+        state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
     except Exception as exc:
         logger.error("Return transition failed: %s", exc, exc_info=True)
-        server_state.context = ScreenContext.CENTER
-        _localInputUnlock_bestEffort(display_manager)
+        serverState.context = ScreenContext.CENTER
+        _localInputUnlock_bestEffort(displayManager)
 
 
 def _remoteSoftwareCursor_hide(
     network: ServerNetwork,
-    target_client_name: str | None,
+    targetClientName: str | None,
 ) -> None:
     """Hide remote software cursor during REMOTE->CENTER return.
 
     Args:
         network:
             Active server network.
-        target_client_name:
+        targetClientName:
             Current destination client name.
     """
-    if target_client_name is None:
+    if targetClientName is None:
         return
-    hide_event = MouseEvent(
-        event_type=EventType.MOUSE_MOVE,
-        normalized_point=NormalizedPoint(x=-1.0, y=-1.0),
+    hideEvent = MouseEvent(
+        eventType=EventType.MOUSE_MOVE,
+        normalizedPoint=NormalizedPoint(x=-1.0, y=-1.0),
     )
-    hide_msg = MessageBuilder.mouseEventMessage_create(hide_event)
-    network.messageToClient_send(target_client_name, hide_msg)
+    hideMsg = MessageBuilder.mouseEventMessage_create(hideEvent)
+    network.messageToClient_send(targetClientName, hideMsg)
 
 
-def _localInputUnlock_bestEffort(display_manager: DisplayBackend) -> None:
+def _localInputUnlock_bestEffort(displayManager: DisplayBackend) -> None:
     """Best-effort local input unlock used after transition failure.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
     """
     try:
-        display_manager.cursor_show()
-        display_manager.keyboard_ungrab()
-        display_manager.pointer_ungrab()
+        displayManager.cursor_show()
+        displayManager.keyboard_ungrab()
+        displayManager.pointer_ungrab()
     except Exception:
         pass
 
 
 def remoteMotionPosition_send(
     network: ServerNetwork,
-    target_client_name: str,
-    screen_geometry: Screen,
+    targetClientName: str,
+    screenGeometry: Screen,
     position: Position,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
     state_revertToCenter: StateRevertToCenterProtocol,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
     """Send pointer move event to active remote client when position changed.
@@ -909,19 +909,19 @@ def remoteMotionPosition_send(
     Args:
         network:
             Active server network.
-        target_client_name:
+        targetClientName:
             Destination client name.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
         state_revertToCenter:
             CENTER safety revert callback.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
@@ -929,37 +929,37 @@ def remoteMotionPosition_send(
     Returns:
         `True` when caller may continue event processing.
     """
-    if not server_state.positionChanged_check(position):
+    if not serverState.positionChanged_check(position):
         return True
 
-    logger.debug("[MOUSE] Sending pos (%s, %s) to %s", position.x, position.y, target_client_name)
-    normalized_point: NormalizedPoint = screen_geometry.coordinates_normalize(position)
-    mouse_event = MouseEvent(
-        event_type=EventType.MOUSE_MOVE,
-        normalized_point=normalized_point,
+    logger.debug("[MOUSE] Sending pos (%s, %s) to %s", position.x, position.y, targetClientName)
+    normalizedPoint: NormalizedPoint = screenGeometry.coordinates_normalize(position)
+    mouseEvent = MouseEvent(
+        eventType=EventType.MOUSE_MOVE,
+        normalizedPoint=normalizedPoint,
     )
-    move_msg: Message = MessageBuilder.mouseEventMessage_create(mouse_event)
-    if network.messageToClient_send(target_client_name, move_msg):
-        server_state.lastSentPosition_update(position)
+    moveMsg: Message = MessageBuilder.mouseEventMessage_create(mouseEvent)
+    if network.messageToClient_send(targetClientName, moveMsg):
+        serverState.lastSentPosition_update(position)
         return True
 
-    connected_names: list[str | None] = [client.name for client in network.clients]
+    connectedNames: list[str | None] = [client.name for client in network.clients]
     logger.error(
         "Failed to send movement to '%s'. Connected clients: %s. Reverting.",
-        target_client_name,
-        connected_names,
+        targetClientName,
+        connectedNames,
     )
-    state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+    state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
     return False
 
 
 def remoteInputEvents_send(
     network: ServerNetwork,
-    target_client_name: str,
-    screen_geometry: Screen,
-    input_events: list[InputEvent],
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
+    targetClientName: str,
+    screenGeometry: Screen,
+    inputEvents: list[InputEvent],
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
     position: Position,
     state_revertToCenter: StateRevertToCenterProtocol,
     logger: LoggerProtocol,
@@ -969,15 +969,15 @@ def remoteInputEvents_send(
     Args:
         network:
             Active server network.
-        target_client_name:
+        targetClientName:
             Destination client name.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
-        input_events:
+        inputEvents:
             Captured input event list.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
         position:
             Current pointer position.
@@ -986,20 +986,20 @@ def remoteInputEvents_send(
         logger:
             Runtime logger.
     """
-    for event in input_events:
-        message: Message | None = _inputEventMessage_build(event, screen_geometry, logger)
+    for event in inputEvents:
+        message: Message | None = _inputEventMessage_build(event, screenGeometry, logger)
         if message is None:
             continue
-        if network.messageToClient_send(target_client_name, message):
+        if network.messageToClient_send(targetClientName, message):
             continue
-        logger.error("Failed to send %s to %s", event.event_type.value, target_client_name)
-        state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+        logger.error("Failed to send %s to %s", event.eventType.value, targetClientName)
+        state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
         break
 
 
 def _inputEventMessage_build(
     event: InputEvent,
-    screen_geometry: Screen,
+    screenGeometry: Screen,
     logger: LoggerProtocol,
 ) -> Message | None:
     """Build outbound protocol message for one captured input event.
@@ -1007,7 +1007,7 @@ def _inputEventMessage_build(
     Args:
         event:
             Captured input event.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         logger:
             Runtime logger.
@@ -1016,36 +1016,36 @@ def _inputEventMessage_build(
         Outbound protocol message or `None` when event is unsupported.
     """
     if isinstance(event, MouseEvent) and event.position:
-        normalized_position: NormalizedPoint = screen_geometry.coordinates_normalize(event.position)
-        normalized_event = MouseEvent(
-            event_type=event.event_type,
-            normalized_point=normalized_position,
+        normalizedPosition: NormalizedPoint = screenGeometry.coordinates_normalize(event.position)
+        normalizedEvent = MouseEvent(
+            eventType=event.eventType,
+            normalizedPoint=normalizedPosition,
             button=event.button,
         )
-        logger.debug("[BUTTON] %s button=%s", event.event_type.value, event.button)
-        return MessageBuilder.mouseEventMessage_create(normalized_event)
+        logger.debug("[BUTTON] %s button=%s", event.eventType.value, event.button)
+        return MessageBuilder.mouseEventMessage_create(normalizedEvent)
     if isinstance(event, KeyEvent):
-        logger.debug("[KEY] %s keycode=%s", event.event_type.value, event.keycode)
+        logger.debug("[KEY] %s keycode=%s", event.eventType.value, event.keycode)
         return MessageBuilder.keyEventMessage_create(event)
     return None
 
 
 def remoteContext_process(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     config: Config,
     position: Position,
     velocity: float,
-    context_to_client: dict[ScreenContext, str],
+    contextToClient: dict[ScreenContext, str],
     x11native: bool,
-    input_capturer: InputCapturer,
-    panic_keysyms: set[int],
-    panic_modifiers: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
+    inputCapturer: InputCapturer,
+    panicKeysyms: set[int],
+    panicModifiers: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
     callbacks: TransitionCallbacks,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Execute one REMOTE-context processing step.
@@ -1053,11 +1053,11 @@ def remoteContext_process(
     Args:
         network:
             Active server network.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         config:
             Loaded server config.
@@ -1065,108 +1065,108 @@ def remoteContext_process(
             Current pointer position.
         velocity:
             Current pointer velocity.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
         x11native:
             Native X11 mode flag.
-        input_capturer:
+        inputCapturer:
             Input capture backend.
-        panic_keysyms:
+        panicKeysyms:
             Panic-key keysyms.
-        panic_modifiers:
+        panicModifiers:
             Panic-key modifier mask.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey config.
         callbacks:
             Behavior callbacks for panic/jump/revert operations.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
-    target_client_name: str | None = remoteTargetClientName_get(
-        context_to_client=context_to_client,
-        server_state=server_state,
+    targetClientName: str | None = remoteTargetClientName_get(
+        contextToClient=contextToClient,
+        serverState=serverState,
         logger=logger,
     )
-    if target_client_name is None:
+    if targetClientName is None:
         _remoteUnmappedTarget_recover(
-            input_capturer=input_capturer,
-            display_manager=display_manager,
-            screen_geometry=screen_geometry,
+            inputCapturer=inputCapturer,
+            displayManager=displayManager,
+            screenGeometry=screenGeometry,
             position=position,
-            pointer_tracker=pointer_tracker,
+            pointerTracker=pointerTracker,
             callbacks=callbacks,
-            server_state=server_state,
+            serverState=serverState,
             logger=logger,
         )
         return
 
     if _remoteWarpEnforcedAndHandled(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
         x11native=x11native,
-        target_client_name=target_client_name,
+        targetClientName=targetClientName,
         network=network,
-        input_capturer=input_capturer,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
-        context_to_client=context_to_client,
-        pointer_tracker=pointer_tracker,
+        inputCapturer=inputCapturer,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
+        contextToClient=contextToClient,
+        pointerTracker=pointerTracker,
         callbacks=callbacks,
-        server_state=server_state,
+        serverState=serverState,
         logger=logger,
     ):
         return
 
     if _remoteReturnTriggered_check(
-        context=server_state.context,
+        context=serverState.context,
         position=position,
-        screen_geometry=screen_geometry,
+        screenGeometry=screenGeometry,
         velocity=velocity,
-        velocity_threshold=config.server.velocity_threshold,
-        remote_switch_age_seconds=(time.time() - server_state.last_remote_switch_time),
+        velocityThreshold=config.server.velocityThreshold,
+        remoteSwitchAgeSeconds=(time.time() - serverState.lastRemoteSwitchTime),
     ):
         remoteReturn_process(
             network=network,
-            target_client_name=target_client_name,
-            display_manager=display_manager,
-            screen_geometry=screen_geometry,
+            targetClientName=targetClientName,
+            displayManager=displayManager,
+            screenGeometry=screenGeometry,
             position=position,
-            pointer_tracker=pointer_tracker,
+            pointerTracker=pointerTracker,
             state_revertToCenter=callbacks.state_revertToCenter,
-            server_state=server_state,
+            serverState=serverState,
             logger=logger,
         )
         return
 
-    motion_sent: bool = remoteMotionPosition_send(
+    motionSent: bool = remoteMotionPosition_send(
         network=network,
-        target_client_name=target_client_name,
-        screen_geometry=screen_geometry,
+        targetClientName=targetClientName,
+        screenGeometry=screenGeometry,
         position=position,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
         state_revertToCenter=callbacks.state_revertToCenter,
-        server_state=server_state,
+        serverState=serverState,
         logger=logger,
     )
-    if not motion_sent:
+    if not motionSent:
         return
 
     _remoteInputPhase_process(
         network=network,
-        target_client_name=target_client_name,
-        input_capturer=input_capturer,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
-        context_to_client=context_to_client,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        targetClientName=targetClientName,
+        inputCapturer=inputCapturer,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
+        contextToClient=contextToClient,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         position=position,
         callbacks=callbacks,
         logger=logger,
@@ -1174,90 +1174,90 @@ def remoteContext_process(
 
 
 def _remoteUnmappedTarget_recover(
-    input_capturer: InputCapturer,
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    inputCapturer: InputCapturer,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
-    pointer_tracker: PointerTracker,
+    pointerTracker: PointerTracker,
     callbacks: TransitionCallbacks,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Recover when current REMOTE context has no resolvable target client.
 
     Args:
-        input_capturer:
+        inputCapturer:
             Input capture backend.
-        display_manager:
+        displayManager:
             Display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
         callbacks:
             Behavior callbacks.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
     """
-    _, _ = input_capturer.inputEvents_read()
+    _, _ = inputCapturer.inputEvents_read()
     logger.error(
         "Active context %s has no connected client, reverting",
-        server_state.context.value,
+        serverState.context.value,
     )
-    callbacks.state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+    callbacks.state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
 
 
 def _remoteWarpEnforcedAndHandled(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
     x11native: bool,
-    target_client_name: str,
+    targetClientName: str,
     network: ServerNetwork,
-    input_capturer: InputCapturer,
-    panic_keysyms: set[int],
-    panic_modifiers: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    context_to_client: dict[ScreenContext, str],
-    pointer_tracker: PointerTracker,
+    inputCapturer: InputCapturer,
+    panicKeysyms: set[int],
+    panicModifiers: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    contextToClient: dict[ScreenContext, str],
+    pointerTracker: PointerTracker,
     callbacks: TransitionCallbacks,
-    server_state: RuntimeStateProtocol,
+    serverState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> bool:
     """Handle early-return branch when REMOTE warp enforcement is applied.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
         x11native:
             Native X11 mode flag.
-        target_client_name:
+        targetClientName:
             Destination client name.
         network:
             Active server network.
-        input_capturer:
+        inputCapturer:
             Input capture backend.
-        panic_keysyms:
+        panicKeysyms:
             Panic-key keysyms.
-        panic_modifiers:
+        panicModifiers:
             Panic-key modifier mask.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey config.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
         callbacks:
             Behavior callbacks.
-        server_state:
+        serverState:
             Mutable server state singleton.
         logger:
             Runtime logger.
@@ -1265,26 +1265,26 @@ def _remoteWarpEnforcedAndHandled(
     Returns:
         `True` when branch consumed processing and caller should return.
     """
-    warp_enforced: bool = callbacks.remoteWarpEnforcement_apply(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+    warpEnforced: bool = callbacks.remoteWarpEnforcement_apply(
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
         x11native=x11native,
     )
-    if not warp_enforced:
+    if not warpEnforced:
         return False
 
     _remoteInputPhase_process(
         network=network,
-        target_client_name=target_client_name,
-        input_capturer=input_capturer,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
-        context_to_client=context_to_client,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        targetClientName=targetClientName,
+        inputCapturer=inputCapturer,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
+        contextToClient=contextToClient,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         position=position,
         callbacks=callbacks,
         logger=logger,
@@ -1295,10 +1295,10 @@ def _remoteWarpEnforcedAndHandled(
 def _remoteReturnTriggered_check(
     context: ScreenContext,
     position: Position,
-    screen_geometry: Screen,
+    screenGeometry: Screen,
     velocity: float,
-    velocity_threshold: float,
-    remote_switch_age_seconds: float,
+    velocityThreshold: float,
+    remoteSwitchAgeSeconds: float,
 ) -> bool:
     """Evaluate whether REMOTE->CENTER return boundary and velocity are satisfied.
 
@@ -1307,37 +1307,37 @@ def _remoteReturnTriggered_check(
             Active remote context.
         position:
             Current pointer position.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         velocity:
             Current pointer velocity.
-        velocity_threshold:
+        velocityThreshold:
             Configured threshold for edge resistance.
-        remote_switch_age_seconds:
+        remoteSwitchAgeSeconds:
             Elapsed seconds since entering current REMOTE context.
 
     Returns:
         `True` when return conditions are satisfied.
     """
-    if remote_switch_age_seconds < _REMOTE_RETURN_GUARD_SECONDS:
+    if remoteSwitchAgeSeconds < _REMOTE_RETURN_GUARD_SECONDS:
         return False
-    at_return_boundary: bool = remoteReturnBoundary_check(context, position, screen_geometry)
-    if not at_return_boundary:
+    atReturnBoundary: bool = remoteReturnBoundary_check(context, position, screenGeometry)
+    if not atReturnBoundary:
         return False
-    return velocity >= (velocity_threshold * 0.5)
+    return velocity >= (velocityThreshold * 0.5)
 
 
 def _remoteInputPhase_process(
     network: ServerNetwork,
-    target_client_name: str,
-    input_capturer: InputCapturer,
-    panic_keysyms: set[int],
-    panic_modifiers: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    context_to_client: dict[ScreenContext, str],
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    targetClientName: str,
+    inputCapturer: InputCapturer,
+    panicKeysyms: set[int],
+    panicModifiers: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    contextToClient: dict[ScreenContext, str],
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     position: Position,
     callbacks: TransitionCallbacks,
     logger: LoggerProtocol,
@@ -1347,23 +1347,23 @@ def _remoteInputPhase_process(
     Args:
         network:
             Active server network.
-        target_client_name:
+        targetClientName:
             Destination client name.
-        input_capturer:
+        inputCapturer:
             Input capture backend.
-        panic_keysyms:
+        panicKeysyms:
             Panic-key keysyms.
-        panic_modifiers:
+        panicModifiers:
             Panic-key modifier mask.
-        jump_hotkey:
+        jumpHotkey:
             Runtime jump-hotkey config.
-        context_to_client:
+        contextToClient:
             Context-to-client routing map.
-        display_manager:
+        displayManager:
             Display backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
@@ -1372,42 +1372,42 @@ def _remoteInputPhase_process(
         logger:
             Runtime logger.
     """
-    input_events, modifier_state = input_capturer.inputEvents_read()
+    inputEvents, modifierState = inputCapturer.inputEvents_read()
 
-    filtered_events, jump_action = callbacks.jumpHotkeyEvents_process(
-        input_events=input_events,
-        modifier_state=modifier_state,
-        jump_hotkey=jump_hotkey,
+    filteredEvents, jumpAction = callbacks.jumpHotkeyEvents_process(
+        inputEvents=inputEvents,
+        modifierState=modifierState,
+        jumpHotkey=jumpHotkey,
     )
-    if jump_action is not None:
+    if jumpAction is not None:
         _ = callbacks.jumpHotkeyAction_apply(
-            action=jump_action,
+            action=jumpAction,
             network=network,
-            display_manager=display_manager,
-            pointer_tracker=pointer_tracker,
-            screen_geometry=screen_geometry,
+            displayManager=displayManager,
+            pointerTracker=pointerTracker,
+            screenGeometry=screenGeometry,
             position=position,
-            context_to_client=context_to_client,
+            contextToClient=contextToClient,
         )
         return
 
-    panic_pressed: bool = callbacks.panicKey_check(
-        filtered_events,
-        panic_keysyms,
-        panic_modifiers,
-        modifier_state,
+    panicPressed: bool = callbacks.panicKey_check(
+        filteredEvents,
+        panicKeysyms,
+        panicModifiers,
+        modifierState,
     )
-    if panic_pressed:
+    if panicPressed:
         logger.warning("[PANIC] Panic key pressed - forcing return to CENTER")
-        callbacks.state_revertToCenter(display_manager, screen_geometry, position, pointer_tracker)
+        callbacks.state_revertToCenter(displayManager, screenGeometry, position, pointerTracker)
         return
 
     callbacks.remoteInputEvents_send(
         network=network,
-        target_client_name=target_client_name,
-        screen_geometry=screen_geometry,
-        input_events=filtered_events,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
+        targetClientName=targetClientName,
+        screenGeometry=screenGeometry,
+        inputEvents=filteredEvents,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
         position=position,
     )

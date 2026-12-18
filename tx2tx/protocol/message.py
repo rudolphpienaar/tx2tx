@@ -35,7 +35,7 @@ class MessageType(Enum):
 class Message:
     """Base protocol message"""
 
-    msg_type: MessageType
+    msgType: MessageType
     payload: dict[str, Any]
 
     def json_serialize(self) -> str:
@@ -47,7 +47,7 @@ class Message:
         Returns:
             Result value.
         """
-        data = {"msg_type": self.msg_type.value, "payload": self.payload}
+        data = {"msg_type": self.msgType.value, "payload": self.payload}
         return json.dumps(data)
 
     @staticmethod
@@ -61,9 +61,9 @@ class Message:
             Deserialized Message object
         """
         parsed = json.loads(data)
-        msg_type = MessageType(parsed["msg_type"])
+        msgType = MessageType(parsed["msg_type"])
         payload = parsed["payload"]
-        return Message(msg_type=msg_type, payload=payload)
+        return Message(msgType=msgType, payload=payload)
 
 
 class MessageBuilder:
@@ -72,29 +72,29 @@ class MessageBuilder:
     @staticmethod
     def helloMessage_create(
         version: str = "0.1.0",
-        screen_width: int | None = None,
-        screen_height: int | None = None,
-        client_name: str | None = None,
+        screenWidth: int | None = None,
+        screenHeight: int | None = None,
+        clientName: str | None = None,
     ) -> Message:
         """Create hello/handshake message
 
         Args:
             version: version value.
-            screen_width: screen_width value.
-            screen_height: screen_height value.
-            client_name: client_name value.
+            screenWidth: screenWidth value.
+            screenHeight: screenHeight value.
+            clientName: clientName value.
 
         Returns:
             Result value.
         """
         payload: dict[str, Any] = {"version": version}
-        if screen_width is not None and screen_height is not None:
-            payload["screen_width"] = screen_width
-            payload["screen_height"] = screen_height
-        if client_name is not None:
-            payload["client_name"] = client_name
+        if screenWidth is not None and screenHeight is not None:
+            payload["screen_width"] = screenWidth
+            payload["screen_height"] = screenHeight
+        if clientName is not None:
+            payload["client_name"] = clientName
 
-        return Message(msg_type=MessageType.HELLO, payload=payload)
+        return Message(msgType=MessageType.HELLO, payload=payload)
 
     @staticmethod
     def screenInfoMessage_create(width: int, height: int) -> Message:
@@ -108,7 +108,7 @@ class MessageBuilder:
             Result value.
         """
         """Create screen info message"""
-        return Message(msg_type=MessageType.SCREEN_INFO, payload={"width": width, "height": height})
+        return Message(msgType=MessageType.SCREEN_INFO, payload={"width": width, "height": height})
 
     @staticmethod
     def screenEnterMessage_create(transition: ScreenTransition) -> Message:
@@ -122,7 +122,7 @@ class MessageBuilder:
         """
         """Create screen enter message"""
         return Message(
-            msg_type=MessageType.SCREEN_ENTER,
+            msgType=MessageType.SCREEN_ENTER,
             payload={
                 "direction": transition.direction.value,
                 "x": transition.position.x,
@@ -142,7 +142,7 @@ class MessageBuilder:
         """
         """Create screen leave message"""
         return Message(
-            msg_type=MessageType.SCREEN_LEAVE,
+            msgType=MessageType.SCREEN_LEAVE,
             payload={
                 "direction": transition.direction.value,
                 "x": transition.position.x,
@@ -161,13 +161,13 @@ class MessageBuilder:
             Result value.
         """
         payload: dict[str, Any] = {
-            "event_type": event.event_type.value,
+            "event_type": event.eventType.value,
         }
 
         # Prefer normalized_point for protocol (resolution-independent)
-        if event.normalized_point is not None:
-            payload["norm_x"] = event.normalized_point.x
-            payload["norm_y"] = event.normalized_point.y
+        if event.normalizedPoint is not None:
+            payload["norm_x"] = event.normalizedPoint.x
+            payload["norm_y"] = event.normalizedPoint.y
         elif event.position is not None:
             # Fallback to pixel position (for button events)
             payload["x"] = event.position.x
@@ -178,7 +178,7 @@ class MessageBuilder:
         if event.button is not None:
             payload["button"] = event.button
 
-        return Message(msg_type=MessageType.MOUSE_EVENT, payload=payload)
+        return Message(msgType=MessageType.MOUSE_EVENT, payload=payload)
 
     @staticmethod
     def keyEventMessage_create(event: KeyEvent) -> Message:
@@ -191,11 +191,11 @@ class MessageBuilder:
             Result value.
         """
         """Create keyboard event message"""
-        payload: dict[str, Any] = {"event_type": event.event_type.value, "keycode": event.keycode}
+        payload: dict[str, Any] = {"event_type": event.eventType.value, "keycode": event.keycode}
         if event.keysym is not None:
             payload["keysym"] = event.keysym
 
-        return Message(msg_type=MessageType.KEY_EVENT, payload=payload)
+        return Message(msgType=MessageType.KEY_EVENT, payload=payload)
 
     @staticmethod
     def keepaliveMessage_create() -> Message:
@@ -208,7 +208,7 @@ class MessageBuilder:
             Result value.
         """
         """Create keepalive message"""
-        return Message(msg_type=MessageType.KEEPALIVE, payload={})
+        return Message(msgType=MessageType.KEEPALIVE, payload={})
 
     @staticmethod
     def errorMessage_create(error: str) -> Message:
@@ -221,7 +221,7 @@ class MessageBuilder:
             Result value.
         """
         """Create error message"""
-        return Message(msg_type=MessageType.ERROR, payload={"error": error})
+        return Message(msgType=MessageType.ERROR, payload={"error": error})
 
 
 class MessageParser:
@@ -241,19 +241,19 @@ class MessageParser:
             MouseEvent object
         """
         payload = msg.payload
-        event_type = EventType(payload["event_type"])
+        eventType = EventType(payload["event_type"])
 
         # Check for normalized coordinates (v2.0 protocol)
         if "norm_x" in payload and "norm_y" in payload:
             return MouseEvent(
-                event_type=event_type,
-                normalized_point=NormalizedPoint(x=payload["norm_x"], y=payload["norm_y"]),
+                eventType=eventType,
+                normalizedPoint=NormalizedPoint(x=payload["norm_x"], y=payload["norm_y"]),
                 button=payload.get("button"),
             )
         # Fallback to pixel coordinates (v1.0 protocol or button events)
         elif "x" in payload and "y" in payload:
             return MouseEvent(
-                event_type=event_type,
+                eventType=eventType,
                 position=Position(x=payload["x"], y=payload["y"]),
                 button=payload.get("button"),
             )
@@ -272,7 +272,7 @@ class MessageParser:
         """
         payload = msg.payload
         return KeyEvent(
-            event_type=EventType(payload["event_type"]),
+            eventType=EventType(payload["event_type"]),
             keycode=payload["keycode"],
             keysym=payload.get("keysym"),
         )

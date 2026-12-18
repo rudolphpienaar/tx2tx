@@ -67,7 +67,7 @@ class TestSettingsInitialization:
         config1 = settings.config
 
         # Create a different config
-        different_config = Config(
+        differentConfig = Config(
             server=sample_config.server,
             clients=[],
             client=sample_config.client,
@@ -76,11 +76,11 @@ class TestSettingsInitialization:
             backend=sample_config.backend,
         )
 
-        settings.initialize(different_config)
+        settings.initialize(differentConfig)
         config2 = settings.config
 
         # Should have the new config
-        assert config2 is different_config
+        assert config2 is differentConfig
         assert config2 is not config1
 
 
@@ -103,10 +103,10 @@ class TestSettingsThreadSafety:
     def test_singleton_initialization_idempotent(self, reset_settings):
         """Test that creating Settings multiple times is safe"""
         s1 = Settings()
-        s1_id = id(s1)
+        s1Id = id(s1)
 
         # Create again - should get same instance
         s2 = Settings()
-        s2_id = id(s2)
+        s2Id = id(s2)
 
-        assert s1_id == s2_id
+        assert s1Id == s2Id

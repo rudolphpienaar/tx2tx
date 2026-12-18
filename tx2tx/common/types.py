@@ -127,9 +127,9 @@ class Screen:
             pos = Position(x=960, y=540)  # Center of screen
             npt = screen.coordinates_normalize(pos)   # NormalizedPoint(x=0.5, y=0.5)
         """
-        x_clamped: int = max(0, min(pos.x, self.width))
-        y_clamped: int = max(0, min(pos.y, self.height))
-        return NormalizedPoint(x=x_clamped / self.width, y=y_clamped / self.height)
+        xClamped: int = max(0, min(pos.x, self.width))
+        yClamped: int = max(0, min(pos.y, self.height))
+        return NormalizedPoint(x=xClamped / self.width, y=yClamped / self.height)
 
     def coordinates_denormalize(self, npt: NormalizedPoint) -> Position:
         """Convert normalized point to pixel position
@@ -155,13 +155,13 @@ class MouseEvent:
     Supports both pixel positions (for local event injection) and normalized
     coordinates (for protocol transmission between different resolution screens).
 
-    For MOUSE_MOVE over protocol: use normalized_point
+    For MOUSE_MOVE over protocol: use normalizedPoint
     For button events: use position (local pixel coordinates)
     """
 
-    event_type: EventType
+    eventType: EventType
     position: Position | None = None  # Pixel coordinates (local use)
-    normalized_point: NormalizedPoint | None = None  # Normalized coords (protocol use)
+    normalizedPoint: NormalizedPoint | None = None  # Normalized coords (protocol use)
     button: int | None = None  # 1=left, 2=middle, 3=right
 
     def __post_init__(self) -> None:
@@ -174,7 +174,7 @@ class MouseEvent:
             Result value.
         """
         """Validate that at least one position type is provided"""
-        if self.position is None and self.normalized_point is None:
+        if self.position is None and self.normalizedPoint is None:
             raise ValueError("MouseEvent must have either position or normalized_point")
 
     def buttonEvent_check(self) -> bool:
@@ -187,14 +187,14 @@ class MouseEvent:
             Result value.
         """
         """Check if this is a button press/release event"""
-        return self.event_type in (EventType.MOUSE_BUTTON_PRESS, EventType.MOUSE_BUTTON_RELEASE)
+        return self.eventType in (EventType.MOUSE_BUTTON_PRESS, EventType.MOUSE_BUTTON_RELEASE)
 
 
 @dataclass(frozen=True)
 class KeyEvent:
     """Keyboard event data"""
 
-    event_type: EventType
+    eventType: EventType
     keycode: int
     keysym: int | None = None
     state: int | None = None  # X11 modifier state (server-side use only)
@@ -209,7 +209,7 @@ class KeyEvent:
             Result value.
         """
         """Check if this is a key press (vs release)"""
-        return self.event_type == EventType.KEY_PRESS
+        return self.eventType == EventType.KEY_PRESS
 
 
 @dataclass(frozen=True)

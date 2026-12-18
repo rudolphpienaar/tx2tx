@@ -14,22 +14,22 @@ class TestZombieClient(unittest.TestCase):
         server = ServerNetwork("localhost", 0)
 
         # Create "Zombie" client
-        zombie_socket = MagicMock()
-        zombie_client = ClientConnection(zombie_socket, ("127.0.0.1", 10001))
-        zombie_client.name = "west"
-        server.clients.append(zombie_client)
+        zombieSocket = MagicMock()
+        zombieClient = ClientConnection(zombieSocket, ("127.0.0.1", 10001))
+        zombieClient.name = "west"
+        server.clients.append(zombieClient)
 
         # Create "New" client
-        new_socket = MagicMock()
-        new_client = ClientConnection(new_socket, ("127.0.0.1", 10002))
-        new_client.name = "west"
-        server.clients.append(new_client)
+        newSocket = MagicMock()
+        newClient = ClientConnection(newSocket, ("127.0.0.1", 10002))
+        newClient.name = "west"
+        server.clients.append(newClient)
 
         # Verify duplicate-name routing uses newest connection.
         msg = Message(MessageType.KEEPALIVE, {})
         server.messageToClient_send("west", msg)
-        zombie_socket.sendall.assert_not_called()
-        new_socket.sendall.assert_called()
+        zombieSocket.sendall.assert_not_called()
+        newSocket.sendall.assert_called()
 
     def test_zombie_cleanup(self):
         """Verify that clientMessage_handle disconnects existing clients
@@ -39,32 +39,32 @@ class TestZombieClient(unittest.TestCase):
         server.clients = []
 
         # 1. Setup Zombie Client
-        zombie_client = MagicMock(spec=ClientConnection)
-        zombie_client.name = "west"
-        zombie_client.address = ("127.0.0.1", 10001)
-        server.clients.append(zombie_client)
+        zombieClient = MagicMock(spec=ClientConnection)
+        zombieClient.name = "west"
+        zombieClient.address = ("127.0.0.1", 10001)
+        server.clients.append(zombieClient)
 
         # 2. Setup New Client (connecting now)
-        new_client = MagicMock(spec=ClientConnection)
-        new_client.name = None  # Not identified yet
-        new_client.address = ("127.0.0.1", 10002)
-        new_client.screen_width = 1920
-        new_client.screen_height = 1080
-        server.clients.append(new_client)
+        newClient = MagicMock(spec=ClientConnection)
+        newClient.name = None  # Not identified yet
+        newClient.address = ("127.0.0.1", 10002)
+        newClient.screenWidth = 1920
+        newClient.screenHeight = 1080
+        server.clients.append(newClient)
 
         # 3. Send HELLO from New Client
-        hello_msg = MessageBuilder.helloMessage_create(
-            client_name="WEST"
+        helloMsg = MessageBuilder.helloMessage_create(
+            clientName="WEST"
         )  # Check case insensitivity too
 
         # 4. Call handler
-        clientMessage_handle(new_client, hello_msg, server)
+        clientMessage_handle(newClient, helloMsg, server)
 
         # 5. Verify New Client is named correctly
-        self.assertEqual(new_client.name, "west")
+        self.assertEqual(newClient.name, "west")
 
         # 6. VERIFY: Zombie client was disconnected
-        server.client_disconnect.assert_called_with(zombie_client)
+        server.client_disconnect.assert_called_with(zombieClient)
 
         print("\nCONFIRMED: Zombie client disconnected upon name collision.")
 

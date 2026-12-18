@@ -113,20 +113,20 @@ class WaylandHelperClient:
         self._stdin.write(json.dumps(request) + "\n")
         self._stdin.flush()
 
-        response_line = self._stdout.readline()
-        if not response_line:
-            stderr_output = ""
+        responseLine = self._stdout.readline()
+        if not responseLine:
+            stderrOutput = ""
             if self._process and self._process.stderr:
                 try:
-                    stderr_output = self._process.stderr.read()
+                    stderrOutput = self._process.stderr.read()
                 except Exception:
                     pass
             msg = "Helper terminated unexpectedly"
-            if stderr_output:
-                msg += f": {stderr_output.strip()}"
+            if stderrOutput:
+                msg += f": {stderrOutput.strip()}"
             raise RuntimeError(msg)
 
-        response = json.loads(response_line)
+        response = json.loads(responseLine)
         if not response.get("ok", False):
             raise RuntimeError(response.get("error", "Helper error"))
         return response.get("result")
@@ -291,8 +291,8 @@ class WaylandHelperClient:
         """Return pending input events and modifier state from helper."""
         result = self._request("input_events_read", {})
         events = result.get("events", [])
-        modifier_state = int(result.get("modifier_state", 0))
-        return events, modifier_state
+        modifierState = int(result.get("modifier_state", 0))
+        return events, modifierState
 
     def mouseEvent_inject(self, payload: dict[str, Any]) -> None:
         """Inject mouse event via helper.

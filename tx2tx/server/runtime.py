@@ -53,7 +53,7 @@ from tx2tx.server.runtime_loop import (
     pollingLoop_process,
 )
 from tx2tx.server.server_runtime_coordinator import ServerRunCallbacks
-from tx2tx.server.state import RuntimeStateProtocol, server_state
+from tx2tx.server.state import RuntimeStateProtocol, serverState
 from tx2tx.server.transition_state import TransitionCallbacks
 
 logger = logging.getLogger(__name__)
@@ -155,23 +155,23 @@ class JumpHotkeyRuntimeConfig:
 
     Attributes:
         enabled: Whether jump hotkeys are enabled.
-        prefix_keysym: Keysym for prefix key.
-        prefix_alt_keysyms: Alternate keysyms for prefix matching.
-        prefix_keycodes: Keycode fallbacks for prefix key.
-        prefix_modifier_mask: Modifier mask required for prefix.
-        timeout_seconds: Sequence timeout window.
-        action_keysyms_to_context: Mapping from suffix keysym to target context.
-        action_keycodes_to_context: Mapping from suffix keycode to target context.
+        prefixKeysym: Keysym for prefix key.
+        prefixAltKeysyms: Alternate keysyms for prefix matching.
+        prefixKeycodes: Keycode fallbacks for prefix key.
+        prefixModifierMask: Modifier mask required for prefix.
+        timeoutSeconds: Sequence timeout window.
+        actionKeysymsToContext: Mapping from suffix keysym to target context.
+        actionKeycodesToContext: Mapping from suffix keycode to target context.
     """
 
     enabled: bool
-    prefix_keysym: int
-    prefix_alt_keysyms: set[int]
-    prefix_keycodes: set[int]
-    prefix_modifier_mask: int
-    timeout_seconds: float
-    action_keysyms_to_context: dict[int, ScreenContext]
-    action_keycodes_to_context: dict[int, ScreenContext]
+    prefixKeysym: int
+    prefixAltKeysyms: set[int]
+    prefixKeycodes: set[int]
+    prefixModifierMask: int
+    timeoutSeconds: float
+    actionKeysymsToContext: dict[int, ScreenContext]
+    actionKeycodesToContext: dict[int, ScreenContext]
 
 
 def panicKeyConfig_parse(config: Config) -> tuple[set[int], int]:
@@ -185,36 +185,36 @@ def panicKeyConfig_parse(config: Config) -> tuple[set[int], int]:
             Loaded server configuration.
 
     Returns:
-        Tuple of `(panic_keysyms, required_modifier_mask)`.
+        Tuple of `(panicKeysyms, required_modifier_mask)`.
     """
     try:
-        panic_cfg = config.server.panic_key
-        key_name = panic_cfg.key
-        modifiers = panic_cfg.modifiers
+        panicCfg = config.server.panicKey
+        keyName = panicCfg.key
+        modifiers = panicCfg.modifiers
 
         # Look up keysym
-        if key_name in KEY_NAME_TO_KEYSYM:
-            keysym = KEY_NAME_TO_KEYSYM[key_name]
+        if keyName in KEY_NAME_TO_KEYSYM:
+            keysym = KEY_NAME_TO_KEYSYM[keyName]
         else:
             # Try to parse as hex (e.g., "0xff14")
             try:
-                keysym = int(key_name, 0)
+                keysym = int(keyName, 0)
             except ValueError:
-                logger.warning(f"Unknown panic key '{key_name}', using defaults")
+                logger.warning(f"Unknown panic key '{keyName}', using defaults")
                 return DEFAULT_PANIC_KEYSYMS, 0
 
         # Calculate modifier mask
-        mod_mask = 0
+        modMask = 0
         for mod in modifiers:
             if mod in MODIFIER_MASKS:
-                mod_mask |= MODIFIER_MASKS[mod]
+                modMask |= MODIFIER_MASKS[mod]
             else:
                 logger.warning(f"Unknown modifier '{mod}' in panic key config")
 
         logger.info(
-            f"Panic key configured: {'+'.join(modifiers + [key_name])} (keysym=0x{keysym:x}, mask=0x{mod_mask:x})"
+            f"Panic key configured: {'+'.join(modifiers + [keyName])} (keysym=0x{keysym:x}, mask=0x{modMask:x})"
         )
-        return {keysym}, mod_mask
+        return {keysym}, modMask
 
     except Exception as e:
         logger.warning(f"Failed to parse panic key config: {e}, using defaults")
@@ -223,9 +223,9 @@ def panicKeyConfig_parse(config: Config) -> tuple[set[int], int]:
 
 def panicKey_check(
     events: list[InputEvent],
-    panic_keysyms: set[int],
-    required_modifiers: int,
-    current_modifiers: int,
+    panicKeysyms: set[int],
+    requiredModifiers: int,
+    currentModifiers: int,
 ) -> bool:
     """Evaluate input events for panic-key activation.
 
@@ -235,62 +235,62 @@ def panicKey_check(
     Args:
         events:
             Input events to inspect.
-        panic_keysyms:
+        panicKeysyms:
             Keysyms that trigger panic mode.
-        required_modifiers:
+        requiredModifiers:
             Modifier mask that must be present for activation.
-        current_modifiers:
+        currentModifiers:
             Fallback modifier mask when event state is unavailable.
 
     Returns:
         `True` when panic trigger is detected, otherwise `False`.
     """
     for event in events:
-        if isinstance(event, KeyEvent) and event.event_type == EventType.KEY_PRESS:
+        if isinstance(event, KeyEvent) and event.eventType == EventType.KEY_PRESS:
             # Use event-specific state if available, otherwise fallback
-            event_state = event.state if event.state is not None else current_modifiers
+            eventState = event.state if event.state is not None else currentModifiers
 
             # Check modifiers
-            if required_modifiers != 0:
-                if (event_state & required_modifiers) != required_modifiers:
+            if requiredModifiers != 0:
+                if (eventState & requiredModifiers) != requiredModifiers:
                     continue
 
-            if event.keysym in panic_keysyms:
+            if event.keysym in panicKeysyms:
                 return True
     return False
 
 
-def keysymFromKeyName_get(key_name: str) -> int | None:
+def keysymFromKeyName_get(keyName: str) -> int | None:
     """Resolve keysym integer from configured key name.
 
     Args:
-        key_name: Configured key name.
+        keyName: Configured key name.
 
     Returns:
         Keysym integer or None when unresolved.
     """
-    if key_name in KEY_NAME_TO_KEYSYM:
-        return KEY_NAME_TO_KEYSYM[key_name]
-    key_name_lower: str = key_name.lower()
-    if key_name_lower in KEY_NAME_TO_KEYSYM:
-        return KEY_NAME_TO_KEYSYM[key_name_lower]
+    if keyName in KEY_NAME_TO_KEYSYM:
+        return KEY_NAME_TO_KEYSYM[keyName]
+    keyNameLower: str = keyName.lower()
+    if keyNameLower in KEY_NAME_TO_KEYSYM:
+        return KEY_NAME_TO_KEYSYM[keyNameLower]
     try:
-        return int(key_name, 0)
+        return int(keyName, 0)
     except ValueError:
         return None
 
 
-def keycodeFallbacksFromKeyName_get(key_name: str) -> set[int]:
+def keycodeFallbacksFromKeyName_get(keyName: str) -> set[int]:
     """Resolve likely X11 keycode fallbacks for a configured key token.
 
     Args:
-        key_name: Configured key token.
+        keyName: Configured key token.
 
     Returns:
         Candidate X11 keycodes for fallback matching.
     """
-    normalized_key_name: str = key_name.strip()
-    digit_keycode_map: dict[str, int] = {
+    normalizedKeyName: str = keyName.strip()
+    digitKeycodeMap: dict[str, int] = {
         "1": 10,
         "2": 11,
         "3": 12,
@@ -302,26 +302,26 @@ def keycodeFallbacksFromKeyName_get(key_name: str) -> set[int]:
         "9": 18,
         "0": 19,
     }
-    if normalized_key_name in digit_keycode_map:
-        return {digit_keycode_map[normalized_key_name]}
-    if normalized_key_name in {"/", "slash", "SLASH"}:
+    if normalizedKeyName in digitKeycodeMap:
+        return {digitKeycodeMap[normalizedKeyName]}
+    if normalizedKeyName in {"/", "slash", "SLASH"}:
         return {61, 106}
-    if normalized_key_name in {"KP_Divide", "KPSLASH"}:
+    if normalizedKeyName in {"KP_Divide", "KPSLASH"}:
         return {106}
     return set()
 
 
-def prefixAltKeysymsFromKeyName_get(key_name: str) -> set[int]:
+def prefixAltKeysymsFromKeyName_get(keyName: str) -> set[int]:
     """Resolve alternate keysyms accepted for jump prefix key.
 
     Args:
-        key_name: Configured prefix key token.
+        keyName: Configured prefix key token.
 
     Returns:
         Alternate keysyms set.
     """
-    normalized_key_name: str = key_name.strip()
-    if normalized_key_name in {"/", "slash", "SLASH"}:
+    normalizedKeyName: str = keyName.strip()
+    if normalizedKeyName in {"/", "slash", "SLASH"}:
         # Ctrl+/ is commonly emitted as Ctrl+underscore in terminals (^_, 0x1f).
         return {0x1F}
     return set()
@@ -336,142 +336,142 @@ def jumpHotkeyConfig_parse(config: Config) -> JumpHotkeyRuntimeConfig:
     Returns:
         Resolved runtime jump-hotkey configuration.
     """
-    jump_cfg = config.server.jump_hotkey
-    if not jump_cfg.enabled:
+    jumpCfg = config.server.jumpHotkey
+    if not jumpCfg.enabled:
         return JumpHotkeyRuntimeConfig(
             enabled=False,
-            prefix_keysym=0,
-            prefix_alt_keysyms=set(),
-            prefix_keycodes=set(),
-            prefix_modifier_mask=0,
-            timeout_seconds=0.0,
-            action_keysyms_to_context={},
-            action_keycodes_to_context={},
+            prefixKeysym=0,
+            prefixAltKeysyms=set(),
+            prefixKeycodes=set(),
+            prefixModifierMask=0,
+            timeoutSeconds=0.0,
+            actionKeysymsToContext={},
+            actionKeycodesToContext={},
         )
 
-    prefix_keysym: int | None = keysymFromKeyName_get(jump_cfg.prefix_key)
-    if prefix_keysym is None:
+    prefixKeysym: int | None = keysymFromKeyName_get(jumpCfg.prefixKey)
+    if prefixKeysym is None:
         logger.warning(
-            "Unknown jump-hotkey prefix key '%s'; disabling jump hotkey", jump_cfg.prefix_key
+            "Unknown jump-hotkey prefix key '%s'; disabling jump hotkey", jumpCfg.prefixKey
         )
         return JumpHotkeyRuntimeConfig(
             enabled=False,
-            prefix_keysym=0,
-            prefix_alt_keysyms=set(),
-            prefix_keycodes=set(),
-            prefix_modifier_mask=0,
-            timeout_seconds=0.0,
-            action_keysyms_to_context={},
-            action_keycodes_to_context={},
+            prefixKeysym=0,
+            prefixAltKeysyms=set(),
+            prefixKeycodes=set(),
+            prefixModifierMask=0,
+            timeoutSeconds=0.0,
+            actionKeysymsToContext={},
+            actionKeycodesToContext={},
         )
 
-    prefix_modifier_mask: int = 0
-    for modifier_name in jump_cfg.prefix_modifiers:
-        if modifier_name in MODIFIER_MASKS:
-            prefix_modifier_mask |= MODIFIER_MASKS[modifier_name]
+    prefixModifierMask: int = 0
+    for modifierName in jumpCfg.prefixModifiers:
+        if modifierName in MODIFIER_MASKS:
+            prefixModifierMask |= MODIFIER_MASKS[modifierName]
         else:
-            logger.warning("Unknown jump-hotkey modifier '%s' ignored", modifier_name)
+            logger.warning("Unknown jump-hotkey modifier '%s' ignored", modifierName)
 
-    action_keysyms_to_context: dict[int, ScreenContext] = {}
-    action_keycodes_to_context: dict[int, ScreenContext] = {}
-    action_pairs: list[tuple[str, ScreenContext]] = [
-        (jump_cfg.west_key, ScreenContext.WEST),
-        (jump_cfg.east_key, ScreenContext.EAST),
-        (jump_cfg.center_key, ScreenContext.CENTER),
+    actionKeysymsToContext: dict[int, ScreenContext] = {}
+    actionKeycodesToContext: dict[int, ScreenContext] = {}
+    actionPairs: list[tuple[str, ScreenContext]] = [
+        (jumpCfg.westKey, ScreenContext.WEST),
+        (jumpCfg.eastKey, ScreenContext.EAST),
+        (jumpCfg.centerKey, ScreenContext.CENTER),
     ]
-    for key_name, target_context in action_pairs:
-        action_keysym: int | None = keysymFromKeyName_get(key_name)
-        if action_keysym is None:
-            logger.warning("Unknown jump-hotkey action key '%s' ignored", key_name)
+    for keyName, targetContext in actionPairs:
+        actionKeysym: int | None = keysymFromKeyName_get(keyName)
+        if actionKeysym is None:
+            logger.warning("Unknown jump-hotkey action key '%s' ignored", keyName)
             continue
-        action_keysyms_to_context[action_keysym] = target_context
-        for fallback_keycode in keycodeFallbacksFromKeyName_get(key_name):
-            action_keycodes_to_context[fallback_keycode] = target_context
+        actionKeysymsToContext[actionKeysym] = targetContext
+        for fallbackKeycode in keycodeFallbacksFromKeyName_get(keyName):
+            actionKeycodesToContext[fallbackKeycode] = targetContext
 
-    if not action_keysyms_to_context:
+    if not actionKeysymsToContext:
         logger.warning("Jump hotkey enabled but no valid action keys resolved; disabling")
         return JumpHotkeyRuntimeConfig(
             enabled=False,
-            prefix_keysym=0,
-            prefix_alt_keysyms=set(),
-            prefix_keycodes=set(),
-            prefix_modifier_mask=0,
-            timeout_seconds=0.0,
-            action_keysyms_to_context={},
-            action_keycodes_to_context={},
+            prefixKeysym=0,
+            prefixAltKeysyms=set(),
+            prefixKeycodes=set(),
+            prefixModifierMask=0,
+            timeoutSeconds=0.0,
+            actionKeysymsToContext={},
+            actionKeycodesToContext={},
         )
 
-    timeout_seconds: float = max(0.1, jump_cfg.timeout_ms / 1000.0)
+    timeoutSeconds: float = max(0.1, jumpCfg.timeoutMs / 1000.0)
     logger.info(
         "Jump hotkey enabled: prefix=%s+%s timeout_ms=%s",
-        "+".join(jump_cfg.prefix_modifiers) or "(none)",
-        jump_cfg.prefix_key,
-        jump_cfg.timeout_ms,
+        "+".join(jumpCfg.prefixModifiers) or "(none)",
+        jumpCfg.prefixKey,
+        jumpCfg.timeoutMs,
     )
     return JumpHotkeyRuntimeConfig(
         enabled=True,
-        prefix_keysym=prefix_keysym,
-        prefix_alt_keysyms=prefixAltKeysymsFromKeyName_get(jump_cfg.prefix_key),
-        prefix_keycodes=keycodeFallbacksFromKeyName_get(jump_cfg.prefix_key),
-        prefix_modifier_mask=prefix_modifier_mask,
-        timeout_seconds=timeout_seconds,
-        action_keysyms_to_context=action_keysyms_to_context,
-        action_keycodes_to_context=action_keycodes_to_context,
+        prefixKeysym=prefixKeysym,
+        prefixAltKeysyms=prefixAltKeysymsFromKeyName_get(jumpCfg.prefixKey),
+        prefixKeycodes=keycodeFallbacksFromKeyName_get(jumpCfg.prefixKey),
+        prefixModifierMask=prefixModifierMask,
+        timeoutSeconds=timeoutSeconds,
+        actionKeysymsToContext=actionKeysymsToContext,
+        actionKeycodesToContext=actionKeycodesToContext,
     )
 
 
 def jumpHotkeyEvents_process(
-    input_events: list[InputEvent],
-    modifier_state: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol = server_state,
+    inputEvents: list[InputEvent],
+    modifierState: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
     """Process jump-hotkey prefix sequence and filter consumed key events.
 
     Args:
-        input_events: Captured input events.
-        modifier_state: Current modifier state fallback.
-        jump_hotkey: Parsed jump-hotkey runtime config.
+        inputEvents: Captured input events.
+        modifierState: Current modifier state fallback.
+        jumpHotkey: Parsed jump-hotkey runtime config.
 
     Returns:
-        Tuple of (filtered_events, hotkey_action_or_none).
+        Tuple of (filteredEvents, hotkey_action_or_none).
     """
     return jumpHotkeyStatePolicy.jumpHotkeyEvents_process(
-        input_events=input_events,
-        modifier_state=modifier_state,
-        jump_hotkey=jump_hotkey,
-        runtime_state=runtime_state,
+        inputEvents=inputEvents,
+        modifierState=modifierState,
+        jumpHotkey=jumpHotkey,
+        runtimeState=runtimeState,
         logger=logger,
     )
 
 
 def state_revertToCenter(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
-    pointer_tracker: PointerTracker,
-    runtime_state: RuntimeStateProtocol = server_state,
+    pointerTracker: PointerTracker,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> None:
     """Emergency revert to CENTER context (restore input and cursor).
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker.
-        runtime_state:
+        runtimeState:
             Runtime-state instance.
     """
     recoveryStatePolicy.state_revertToCenter(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
-        pointer_tracker=pointer_tracker,
-        runtime_state=runtime_state,
+        pointerTracker=pointerTracker,
+        runtimeState=runtimeState,
         logger=logger,
     )
 
@@ -485,21 +485,21 @@ def arguments_parse() -> argparse.Namespace:
     return serverCliPolicy.arguments_parse()
 
 
-def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
+def logging_setup(level: str, logFormat: str, logFile: str | None) -> None:
     """Configure logging handlers and version-tagged format string.
 
     Args:
         level:
             Effective log level token (for example `INFO` or `DEBUG`).
-        log_format:
+        logFormat:
             Base log formatter string.
-        log_file:
+        logFile:
             Optional log file path; when set, file logging is added.
     """
     serverLoggingPolicy.logging_setup(
         level=level,
-        log_format=log_format,
-        log_file=log_file,
+        logFormat=logFormat,
+        logFile=logFile,
     )
 
 
@@ -528,11 +528,11 @@ def clientMessage_handle(
     )
 
 
-def transitionCallbacksWithState_create(runtime_state: RuntimeStateProtocol) -> TransitionCallbacks:
+def transitionCallbacksWithState_create(runtimeState: RuntimeStateProtocol) -> TransitionCallbacks:
     """Create transition-policy callbacks bound to one runtime-state instance.
 
     Args:
-        runtime_state: Explicit runtime-state instance.
+        runtimeState: Explicit runtime-state instance.
 
     Returns:
         Transition callback bundle bound to provided state.
@@ -541,89 +541,89 @@ def transitionCallbacksWithState_create(runtime_state: RuntimeStateProtocol) -> 
         panicKey_check=panicKey_check,
         jumpHotkeyEvents_process=partial(
             jumpHotkeyEventsProcessWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         jumpHotkeyAction_apply=partial(
             jumpHotkeyActionApplyWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         state_revertToCenter=partial(
             stateRevertToCenterWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         remoteWarpEnforcement_apply=partial(
             remoteWarpEnforcementApplyWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         remoteInputEvents_send=partial(
             remoteInputEventsSendWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
     )
 
 
 def remoteWarpEnforcement_apply(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
     x11native: bool,
-    runtime_state: RuntimeStateProtocol = server_state,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> bool:
     """Test seam and adapter for REMOTE warp-enforcement policy.
 
     Args:
-        display_manager: Active display backend.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        screenGeometry: Local screen geometry.
         position: Current pointer position.
         x11native: Native X11 mode flag.
-        runtime_state: Runtime-state instance.
+        runtimeState: Runtime-state instance.
 
     Returns:
         True when enforcement consumed current step.
     """
     return transitionPolicy.remoteWarpEnforcement_apply(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
         x11native=x11native,
-        server_state=runtime_state,
+        serverState=runtimeState,
         logger=logger,
     )
 
 
 def remoteInputEvents_send(
     network: ServerNetwork,
-    target_client_name: str,
-    screen_geometry: Screen,
-    input_events: list[InputEvent],
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
+    targetClientName: str,
+    screenGeometry: Screen,
+    inputEvents: list[InputEvent],
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
     position: Position,
-    runtime_state: RuntimeStateProtocol = server_state,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> None:
     """Test seam and adapter for REMOTE input-forwarding policy.
 
     Args:
         network: Active server network.
-        target_client_name: Destination client name.
-        screen_geometry: Local screen geometry.
-        input_events: Captured input events.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker instance.
+        targetClientName: Destination client name.
+        screenGeometry: Local screen geometry.
+        inputEvents: Captured input events.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker instance.
         position: Current pointer position.
-        runtime_state: Runtime-state instance.
+        runtimeState: Runtime-state instance.
     """
     transitionPolicy.remoteInputEvents_send(
         network=network,
-        target_client_name=target_client_name,
-        screen_geometry=screen_geometry,
-        input_events=input_events,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
+        targetClientName=targetClientName,
+        screenGeometry=screenGeometry,
+        inputEvents=inputEvents,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
         position=position,
         state_revertToCenter=partial(
             stateRevertToCenterWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         logger=logger,
     )
@@ -631,280 +631,280 @@ def remoteInputEvents_send(
 
 def remoteContext_process(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     config: Config,
     position: Position,
     velocity: float,
-    context_to_client: dict[ScreenContext, str],
+    contextToClient: dict[ScreenContext, str],
     x11native: bool,
-    input_capturer: InputCapturer,
-    panic_keysyms: set[int],
-    panic_modifiers: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol = server_state,
+    inputCapturer: InputCapturer,
+    panicKeysyms: set[int],
+    panicModifiers: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> None:
     """Compatibility wrapper for one REMOTE-context processing step.
 
     Args:
         network: Active server network.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker.
+        screenGeometry: Local screen geometry.
         config: Loaded server config.
         position: Current pointer position.
         velocity: Current pointer velocity.
-        context_to_client: Context-to-client routing map.
+        contextToClient: Context-to-client routing map.
         x11native: Native X11 mode flag.
-        input_capturer: Input capture backend.
-        panic_keysyms: Panic-key keysyms.
-        panic_modifiers: Panic-key modifier mask.
-        jump_hotkey: Parsed jump-hotkey config.
-        runtime_state: Runtime-state instance.
+        inputCapturer: Input capture backend.
+        panicKeysyms: Panic-key keysyms.
+        panicModifiers: Panic-key modifier mask.
+        jumpHotkey: Parsed jump-hotkey config.
+        runtimeState: Runtime-state instance.
     """
     transitionPolicy.remoteContext_process(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         config=config,
         position=position,
         velocity=velocity,
-        context_to_client=context_to_client,
+        contextToClient=contextToClient,
         x11native=x11native,
-        input_capturer=input_capturer,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
-        callbacks=transitionCallbacksWithState_create(runtime_state),
-        server_state=runtime_state,
+        inputCapturer=inputCapturer,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
+        callbacks=transitionCallbacksWithState_create(runtimeState),
+        serverState=runtimeState,
         logger=logger,
     )
 
 
 def stateRevertToCenterWithState_bound(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
-    pointer_tracker: PointerTracker,
-    runtime_state: RuntimeStateProtocol,
+    pointerTracker: PointerTracker,
+    runtimeState: RuntimeStateProtocol,
 ) -> None:
     """Bind CENTER revert operation to explicit runtime state.
 
     Args:
-        display_manager: Active display backend.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        screenGeometry: Local screen geometry.
         position: Current pointer position.
-        pointer_tracker: Pointer tracker instance.
-        runtime_state: Explicit runtime-state instance.
+        pointerTracker: Pointer tracker instance.
+        runtimeState: Explicit runtime-state instance.
     """
     state_revertToCenter(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
-        pointer_tracker=pointer_tracker,
-        runtime_state=runtime_state,
+        pointerTracker=pointerTracker,
+        runtimeState=runtimeState,
     )
 
 
 def remoteWarpEnforcementApplyWithState_bound(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
     x11native: bool,
-    runtime_state: RuntimeStateProtocol,
+    runtimeState: RuntimeStateProtocol,
 ) -> bool:
     """Bind REMOTE warp enforcement operation to explicit runtime state.
 
     Args:
-        display_manager: Active display backend.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        screenGeometry: Local screen geometry.
         position: Current pointer position.
         x11native: Native X11 mode flag.
-        runtime_state: Explicit runtime-state instance.
+        runtimeState: Explicit runtime-state instance.
 
     Returns:
         True when warp enforcement handled current step.
     """
     return remoteWarpEnforcement_apply(
-        display_manager=display_manager,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        screenGeometry=screenGeometry,
         position=position,
         x11native=x11native,
-        runtime_state=runtime_state,
+        runtimeState=runtimeState,
     )
 
 
 def remoteInputEventsSendWithState_bound(
     network: ServerNetwork,
-    target_client_name: str,
-    screen_geometry: Screen,
-    input_events: list[InputEvent],
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
+    targetClientName: str,
+    screenGeometry: Screen,
+    inputEvents: list[InputEvent],
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
     position: Position,
-    runtime_state: RuntimeStateProtocol,
+    runtimeState: RuntimeStateProtocol,
 ) -> None:
     """Bind REMOTE input forwarding operation to explicit runtime state.
 
     Args:
         network: Active server network.
-        target_client_name: Destination client name.
-        screen_geometry: Local screen geometry.
-        input_events: Captured input events.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker instance.
+        targetClientName: Destination client name.
+        screenGeometry: Local screen geometry.
+        inputEvents: Captured input events.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker instance.
         position: Current pointer position.
-        runtime_state: Explicit runtime-state instance.
+        runtimeState: Explicit runtime-state instance.
     """
     remoteInputEvents_send(
         network=network,
-        target_client_name=target_client_name,
-        screen_geometry=screen_geometry,
-        input_events=input_events,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
+        targetClientName=targetClientName,
+        screenGeometry=screenGeometry,
+        inputEvents=inputEvents,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
         position=position,
-        runtime_state=runtime_state,
+        runtimeState=runtimeState,
     )
 
 
 def centerContextProcessWithState_bound(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     position: Position,
     velocity: float,
-    context_to_client: dict[ScreenContext, str],
-    runtime_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    runtimeState: RuntimeStateProtocol,
 ) -> None:
     """Bind CENTER context processing to explicit runtime state.
 
     Args:
         network: Active server network.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker instance.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker instance.
+        screenGeometry: Local screen geometry.
         position: Current pointer position.
         velocity: Current pointer velocity.
-        context_to_client: Context-to-client routing map.
-        runtime_state: Explicit runtime state instance.
+        contextToClient: Context-to-client routing map.
+        runtimeState: Explicit runtime state instance.
     """
     transitionPolicy.centerContext_process(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         position=position,
         velocity=velocity,
-        context_to_client=context_to_client,
-        server_state=runtime_state,
+        contextToClient=contextToClient,
+        serverState=runtimeState,
         logger=logger,
     )
 
 
 def remoteContextProcessWithState_bound(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     config: Config,
     position: Position,
     velocity: float,
-    context_to_client: dict[ScreenContext, str],
+    contextToClient: dict[ScreenContext, str],
     x11native: bool,
-    input_capturer: InputCapturer,
-    panic_keysyms: set[int],
-    panic_modifiers: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol,
+    inputCapturer: InputCapturer,
+    panicKeysyms: set[int],
+    panicModifiers: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol,
 ) -> None:
     """Bind REMOTE context processing to explicit runtime state.
 
     Args:
         network: Active server network.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker instance.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker instance.
+        screenGeometry: Local screen geometry.
         config: Loaded server config.
         position: Current pointer position.
         velocity: Current pointer velocity.
-        context_to_client: Context-to-client routing map.
+        contextToClient: Context-to-client routing map.
         x11native: Native X11 mode flag.
-        input_capturer: Input capture backend.
-        panic_keysyms: Panic-key keysyms.
-        panic_modifiers: Panic-key modifier mask.
-        jump_hotkey: Runtime jump-hotkey config.
-        runtime_state: Explicit runtime state instance.
+        inputCapturer: Input capture backend.
+        panicKeysyms: Panic-key keysyms.
+        panicModifiers: Panic-key modifier mask.
+        jumpHotkey: Runtime jump-hotkey config.
+        runtimeState: Explicit runtime state instance.
     """
     transitionPolicy.remoteContext_process(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         config=config,
         position=position,
         velocity=velocity,
-        context_to_client=context_to_client,
+        contextToClient=contextToClient,
         x11native=x11native,
-        input_capturer=input_capturer,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
-        callbacks=transitionCallbacksWithState_create(runtime_state),
-        server_state=runtime_state,
+        inputCapturer=inputCapturer,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
+        callbacks=transitionCallbacksWithState_create(runtimeState),
+        serverState=runtimeState,
         logger=logger,
     )
 
 
 def jumpHotkeyEventsProcessWithState_bound(
-    input_events: list[InputEvent],
-    modifier_state: int,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    runtime_state: RuntimeStateProtocol,
+    inputEvents: list[InputEvent],
+    modifierState: int,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    runtimeState: RuntimeStateProtocol,
 ) -> tuple[list[InputEvent], JumpHotkeyAction | None]:
     """Bind jump-hotkey event parsing to explicit runtime state.
 
     Args:
-        input_events: Captured input events.
-        modifier_state: Fallback modifier state.
-        jump_hotkey: Runtime jump-hotkey config.
-        runtime_state: Explicit runtime state instance.
+        inputEvents: Captured input events.
+        modifierState: Fallback modifier state.
+        jumpHotkey: Runtime jump-hotkey config.
+        runtimeState: Explicit runtime state instance.
 
     Returns:
         Filtered input events and optional hotkey action.
     """
     return jumpHotkeyEvents_process(
-        input_events=input_events,
-        modifier_state=modifier_state,
-        jump_hotkey=jump_hotkey,
-        runtime_state=runtime_state,
+        inputEvents=inputEvents,
+        modifierState=modifierState,
+        jumpHotkey=jumpHotkey,
+        runtimeState=runtimeState,
     )
 
 
 def jumpHotkeyActionApplyWithState_bound(
     action: JumpHotkeyAction,
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     position: Position,
-    context_to_client: dict[ScreenContext, str],
-    runtime_state: RuntimeStateProtocol,
+    contextToClient: dict[ScreenContext, str],
+    runtimeState: RuntimeStateProtocol,
 ) -> bool:
     """Bind jump-hotkey action application to explicit runtime state.
 
     Args:
         action: Requested jump-hotkey action.
         network: Active server network.
-        display_manager: Active display backend.
-        pointer_tracker: Pointer tracker instance.
-        screen_geometry: Local screen geometry.
+        displayManager: Active display backend.
+        pointerTracker: Pointer tracker instance.
+        screenGeometry: Local screen geometry.
         position: Current pointer position.
-        context_to_client: Context-to-client routing map.
-        runtime_state: Explicit runtime state instance.
+        contextToClient: Context-to-client routing map.
+        runtimeState: Explicit runtime state instance.
 
     Returns:
         True when action is handled.
@@ -912,34 +912,34 @@ def jumpHotkeyActionApplyWithState_bound(
     return transitionPolicy.jumpHotkeyAction_apply(
         action=action,
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         position=position,
-        context_to_client=context_to_client,
-        server_state=runtime_state,
+        contextToClient=contextToClient,
+        serverState=runtimeState,
         logger=logger,
         state_revertToCenter=partial(
             stateRevertToCenterWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
     )
 
 
 def _process_polling_loop(
     network: ServerNetwork,
-    display_manager: DisplayBackend,
-    pointer_tracker: PointerTracker,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    pointerTracker: PointerTracker,
+    screenGeometry: Screen,
     config: Config,
-    context_to_client: dict[ScreenContext, str],
-    panic_keysyms: set[int],
-    panic_modifiers: int,
+    contextToClient: dict[ScreenContext, str],
+    panicKeysyms: set[int],
+    panicModifiers: int,
     x11native: bool,
-    input_capturer: InputCapturer,
-    jump_hotkey: JumpHotkeyConfigProtocol,
-    die_on_disconnect: bool = False,
-    runtime_state: RuntimeStateProtocol = server_state,
+    inputCapturer: InputCapturer,
+    jumpHotkey: JumpHotkeyConfigProtocol,
+    dieOnDisconnect: bool = False,
+    runtimeState: RuntimeStateProtocol = serverState,
 ) -> None:
     """Bridge runtime policies into the polling-loop orchestrator.
 
@@ -950,66 +950,66 @@ def _process_polling_loop(
     Args:
         network:
             Network controller for connected clients.
-        display_manager:
+        displayManager:
             Active display backend implementation.
-        pointer_tracker:
+        pointerTracker:
             Pointer telemetry and edge detector.
-        screen_geometry:
+        screenGeometry:
             Local screen dimensions.
         config:
             Loaded runtime configuration.
-        context_to_client:
+        contextToClient:
             Mapping from logical contexts to configured client names.
-        panic_keysyms:
+        panicKeysyms:
             Panic key keysyms.
-        panic_modifiers:
+        panicModifiers:
             Panic key required modifier mask.
         x11native:
             Whether session is native X11.
-        input_capturer:
+        inputCapturer:
             Input-event capture backend.
-        jump_hotkey:
+        jumpHotkey:
             Parsed jump-hotkey runtime config.
-        die_on_disconnect:
+        dieOnDisconnect:
             Whether server exits after disconnect.
     """
     callbacks = PollingLoopCallbacks(
         clientMessage_handle=clientMessage_handle,
         centerContext_process=partial(
             centerContextProcessWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         remoteContext_process=partial(
             remoteContextProcessWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         jumpHotkeyEvents_process=partial(
             jumpHotkeyEventsProcessWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
         jumpHotkeyAction_apply=partial(
             jumpHotkeyActionApplyWithState_bound,
-            runtime_state=runtime_state,
+            runtimeState=runtimeState,
         ),
     )
     deps = PollingLoopDependencies(
         network=network,
-        display_manager=display_manager,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         config=config,
-        context_to_client=context_to_client,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
+        contextToClient=contextToClient,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
         x11native=x11native,
-        input_capturer=input_capturer,
-        jump_hotkey=jump_hotkey,
-        die_on_disconnect=die_on_disconnect,
+        inputCapturer=inputCapturer,
+        jumpHotkey=jumpHotkey,
+        dieOnDisconnect=dieOnDisconnect,
     )
     pollingLoop_process(
         deps=deps,
         callbacks=callbacks,
-        server_state=runtime_state,
+        serverState=runtimeState,
         logger=logger,
     )
 
@@ -1037,6 +1037,6 @@ def server_run(args: argparse.Namespace) -> None:
     runtimeCoordinatorPolicy.server_run(
         args=args,
         callbacks=callbacks,
-        runtime_state=server_state,
+        runtimeState=serverState,
         logger=logger,
     )

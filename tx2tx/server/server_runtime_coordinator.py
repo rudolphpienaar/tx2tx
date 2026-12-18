@@ -76,18 +76,18 @@ class PollingLoopProcessProtocol(Protocol):
     def __call__(
         self,
         network: ServerNetwork,
-        display_manager: DisplayBackend,
-        pointer_tracker: PointerTracker,
-        screen_geometry: Screen,
+        displayManager: DisplayBackend,
+        pointerTracker: PointerTracker,
+        screenGeometry: Screen,
         config: Config,
-        context_to_client: dict[ScreenContext, str],
-        panic_keysyms: set[int],
-        panic_modifiers: int,
+        contextToClient: dict[ScreenContext, str],
+        panicKeysyms: set[int],
+        panicModifiers: int,
         x11native: bool,
-        input_capturer: InputCapturer,
-        jump_hotkey: JumpHotkeyConfigProtocol,
-        die_on_disconnect: bool,
-        runtime_state: RuntimeStateProtocol,
+        inputCapturer: InputCapturer,
+        jumpHotkey: JumpHotkeyConfigProtocol,
+        dieOnDisconnect: bool,
+        runtimeState: RuntimeStateProtocol,
     ) -> None:
         """Process one polling-loop step."""
         ...
@@ -124,48 +124,48 @@ class RuntimeResources:
     Attributes:
         config:
             Loaded server config.
-        display_manager:
+        displayManager:
             Display backend.
-        input_capturer:
+        inputCapturer:
             Input-capture backend.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker instance.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         network:
             Server network manager.
-        context_to_client:
+        contextToClient:
             Context-to-client map.
-        panic_keysyms:
+        panicKeysyms:
             Panic-key keysyms.
-        panic_modifiers:
+        panicModifiers:
             Panic-key modifier mask.
-        jump_hotkey:
+        jumpHotkey:
             Parsed jump-hotkey runtime config.
         x11native:
             Native X11 mode flag.
-        die_on_disconnect:
+        dieOnDisconnect:
             Whether to stop after client disconnect.
     """
 
     config: Config
-    display_manager: DisplayBackend
-    input_capturer: InputCapturer
-    pointer_tracker: PointerTracker
-    screen_geometry: Screen
+    displayManager: DisplayBackend
+    inputCapturer: InputCapturer
+    pointerTracker: PointerTracker
+    screenGeometry: Screen
     network: ServerNetwork
-    context_to_client: dict[ScreenContext, str]
-    panic_keysyms: set[int]
-    panic_modifiers: int
-    jump_hotkey: JumpHotkeyConfigProtocol
+    contextToClient: dict[ScreenContext, str]
+    panicKeysyms: set[int]
+    panicModifiers: int
+    jumpHotkey: JumpHotkeyConfigProtocol
     x11native: bool
-    die_on_disconnect: bool
+    dieOnDisconnect: bool
 
 
 def server_run(
     args: argparse.Namespace,
     callbacks: ServerRunCallbacks,
-    runtime_state: RuntimeStateProtocol,
+    runtimeState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Execute server startup and polling-loop lifecycle.
@@ -175,14 +175,14 @@ def server_run(
             Parsed CLI namespace.
         callbacks:
             Runtime callback bundle.
-        runtime_state:
+        runtimeState:
             Mutable runtime state instance.
         logger:
             Runtime logger.
     """
     resources: RuntimeResources = runtimeResources_initialize(args, callbacks, logger)
-    runtime_state.reset()
-    runtimeLoop_run(resources, callbacks, runtime_state, logger)
+    runtimeState.reset()
+    runtimeLoop_run(resources, callbacks, runtimeState, logger)
 
 
 def runtimeResources_initialize(
@@ -207,16 +207,16 @@ def runtimeResources_initialize(
     loggingWithConfig_setup(args, config, callbacks.logging_setup)
     startupConfiguration_log(config, logger)
 
-    panic_keysyms, panic_modifiers = callbacks.panicKeyConfig_parse(config)
-    jump_hotkey = callbacks.jumpHotkeyConfig_parse(config)
+    panicKeysyms, panicModifiers = callbacks.panicKeyConfig_parse(config)
+    jumpHotkey = callbacks.jumpHotkeyConfig_parse(config)
 
-    display_manager, input_capturer, screen_geometry, x11native = backendDisplay_initialize(
+    displayManager, inputCapturer, screenGeometry, x11native = backendDisplay_initialize(
         args=args,
         config=config,
         logger=logger,
     )
-    pointer_tracker: PointerTracker = pointerTracker_initialize(
-        display_manager=display_manager,
+    pointerTracker: PointerTracker = pointerTracker_initialize(
+        displayManager=displayManager,
         config=config,
         logger=logger,
     )
@@ -225,24 +225,24 @@ def runtimeResources_initialize(
     network: ServerNetwork = ServerNetwork(
         host=config.server.host,
         port=config.server.port,
-        max_clients=config.server.max_clients,
+        maxClients=config.server.maxClients,
     )
-    context_to_client: dict[ScreenContext, str] = contextToClientMap_build(config)
-    die_on_disconnect: bool = bool(getattr(args, "die_on_disconnect", False))
+    contextToClient: dict[ScreenContext, str] = contextToClientMap_build(config)
+    dieOnDisconnect: bool = bool(getattr(args, "die_on_disconnect", False))
 
     return RuntimeResources(
         config=config,
-        display_manager=display_manager,
-        input_capturer=input_capturer,
-        pointer_tracker=pointer_tracker,
-        screen_geometry=screen_geometry,
+        displayManager=displayManager,
+        inputCapturer=inputCapturer,
+        pointerTracker=pointerTracker,
+        screenGeometry=screenGeometry,
         network=network,
-        context_to_client=context_to_client,
-        panic_keysyms=panic_keysyms,
-        panic_modifiers=panic_modifiers,
-        jump_hotkey=jump_hotkey,
+        contextToClient=contextToClient,
+        panicKeysyms=panicKeysyms,
+        panicModifiers=panicModifiers,
+        jumpHotkey=jumpHotkey,
         x11native=x11native,
-        die_on_disconnect=die_on_disconnect,
+        dieOnDisconnect=dieOnDisconnect,
     )
 
 
@@ -258,13 +258,13 @@ def startupConfiguration_log(config: Config, logger: LoggerProtocol) -> None:
     logger.info("tx2tx server v%s", BUILD_LABEL)
     logger.info("Server name: %s", config.server.name)
     logger.info("Listening on %s:%s", config.server.host, config.server.port)
-    logger.info("Edge threshold: %s pixels", config.server.edge_threshold)
+    logger.info("Edge threshold: %s pixels", config.server.edgeThreshold)
     logger.info(
         "Velocity threshold: %s px/s (edge resistance)",
-        config.server.velocity_threshold,
+        config.server.velocityThreshold,
     )
     logger.info("Display: %s", config.server.display or "$DISPLAY")
-    logger.info("Max clients: %s", config.server.max_clients)
+    logger.info("Max clients: %s", config.server.maxClients)
 
     if config.clients:
         logger.info("Configured clients: %s", len(config.clients))
@@ -290,22 +290,22 @@ def backendDisplay_initialize(
             Runtime logger.
 
     Returns:
-        Tuple of `(display_manager, input_capturer, screen_geometry, x11native)`.
+        Tuple of `(displayManager, inputCapturer, screenGeometry, x11native)`.
     """
-    backend_options: ServerBackendOptions = backendOptions_resolve(args, config)
-    display_manager, input_capturer = serverBackendComponents_create(
+    backendOptions: ServerBackendOptions = backendOptions_resolve(args, config)
+    displayManager, inputCapturer = serverBackendComponents_create(
         config=config,
-        backend_options=backend_options,
+        backendOptions=backendOptions,
     )
     try:
-        display_manager.connection_establish()
-        screen_geometry: Screen = display_manager.screenGeometry_get()
-        logger.info("Screen geometry: %sx%s", screen_geometry.width, screen_geometry.height)
+        displayManager.connection_establish()
+        screenGeometry: Screen = displayManager.screenGeometry_get()
+        logger.info("Screen geometry: %sx%s", screenGeometry.width, screenGeometry.height)
         waylandCalibration_apply(
-            display_manager=display_manager,
-            screen_geometry=screen_geometry,
-            backend_name=backend_options.backend_name,
-            wayland_calibrate=backend_options.wayland_calibrate,
+            displayManager=displayManager,
+            screenGeometry=screenGeometry,
+            backendName=backendOptions.backendName,
+            waylandCalibrate=backendOptions.waylandCalibrate,
             logger=logger,
         )
     except Exception as exc:
@@ -313,59 +313,59 @@ def backendDisplay_initialize(
         sys.exit(1)
 
     return (
-        display_manager,
-        input_capturer,
-        screen_geometry,
-        backend_options.x11native,
+        displayManager,
+        inputCapturer,
+        screenGeometry,
+        backendOptions.x11native,
     )
 
 
 def waylandCalibration_apply(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
-    backend_name: str,
-    wayland_calibrate: bool,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
+    backendName: str,
+    waylandCalibrate: bool,
     logger: LoggerProtocol,
 ) -> None:
     """Apply optional Wayland helper calibration warp at startup.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
-        backend_name:
+        backendName:
             Selected backend token.
-        wayland_calibrate:
+        waylandCalibrate:
             Whether calibration was requested.
         logger:
             Runtime logger.
     """
-    if backend_name.lower() != "wayland":
+    if backendName.lower() != "wayland":
         return
-    if not wayland_calibrate:
+    if not waylandCalibrate:
         return
-    center_position: Position = Position(
-        x=screen_geometry.width // 2,
-        y=screen_geometry.height // 2,
+    centerPosition: Position = Position(
+        x=screenGeometry.width // 2,
+        y=screenGeometry.height // 2,
     )
     logger.info(
         "[CALIBRATE] Warping cursor to (%s, %s) to sync helper state",
-        center_position.x,
-        center_position.y,
+        centerPosition.x,
+        centerPosition.y,
     )
-    display_manager.cursorPosition_set(center_position)
+    displayManager.cursorPosition_set(centerPosition)
 
 
 def pointerTracker_initialize(
-    display_manager: DisplayBackend,
+    displayManager: DisplayBackend,
     config: Config,
     logger: LoggerProtocol,
 ) -> PointerTracker:
     """Create pointer tracker with configured thresholds.
 
     Args:
-        display_manager:
+        displayManager:
             Display backend.
         config:
             Loaded server config.
@@ -375,16 +375,16 @@ def pointerTracker_initialize(
     Returns:
         Initialized pointer tracker.
     """
-    pointer_tracker: PointerTracker = PointerTracker(
-        display_manager=display_manager,
-        edge_threshold=config.server.edge_threshold,
-        velocity_threshold=config.server.velocity_threshold,
+    pointerTracker: PointerTracker = PointerTracker(
+        displayManager=displayManager,
+        edgeThreshold=config.server.edgeThreshold,
+        velocityThreshold=config.server.velocityThreshold,
     )
     logger.info(
         "Pointer tracker initialized (velocity_threshold=%s)",
-        config.server.velocity_threshold,
+        config.server.velocityThreshold,
     )
-    return pointer_tracker
+    return pointerTracker
 
 
 def clientPosition_validate(config: Config, logger: LoggerProtocol) -> None:
@@ -397,17 +397,17 @@ def clientPosition_validate(config: Config, logger: LoggerProtocol) -> None:
             Runtime logger.
     """
     try:
-        client_position: ClientPosition = ClientPosition(config.server.client_position)
+        client_position: ClientPosition = ClientPosition(config.server.clientPosition)
         logger.info("Client position: %s", client_position.value)
     except ValueError:
-        logger.error("Invalid client_position in config: %s", config.server.client_position)
+        logger.error("Invalid client_position in config: %s", config.server.clientPosition)
         sys.exit(1)
 
 
 def runtimeLoop_run(
     resources: RuntimeResources,
     callbacks: ServerRunCallbacks,
-    runtime_state: RuntimeStateProtocol,
+    runtimeState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Run server network lifecycle and polling loop.
@@ -417,7 +417,7 @@ def runtimeLoop_run(
             Initialized runtime resources.
         callbacks:
             Runtime callback bundle.
-        runtime_state:
+        runtimeState:
             Mutable runtime-state instance.
         logger:
             Runtime logger.
@@ -425,25 +425,25 @@ def runtimeLoop_run(
     try:
         resources.network.server_start()
         logger.info("Server running. Press Ctrl+C to stop.")
-        while resources.network.is_running:
+        while resources.network.isRunning:
             callbacks.pollingLoop_process(
                 network=resources.network,
-                display_manager=resources.display_manager,
-                pointer_tracker=resources.pointer_tracker,
-                screen_geometry=resources.screen_geometry,
+                displayManager=resources.displayManager,
+                pointerTracker=resources.pointerTracker,
+                screenGeometry=resources.screenGeometry,
                 config=resources.config,
-                context_to_client=resources.context_to_client,
-                panic_keysyms=resources.panic_keysyms,
-                panic_modifiers=resources.panic_modifiers,
+                contextToClient=resources.contextToClient,
+                panicKeysyms=resources.panicKeysyms,
+                panicModifiers=resources.panicModifiers,
                 x11native=resources.x11native,
-                input_capturer=resources.input_capturer,
-                jump_hotkey=resources.jump_hotkey,
-                die_on_disconnect=resources.die_on_disconnect,
-                runtime_state=runtime_state,
+                inputCapturer=resources.inputCapturer,
+                jumpHotkey=resources.jumpHotkey,
+                dieOnDisconnect=resources.dieOnDisconnect,
+                runtimeState=runtimeState,
             )
     except Exception as exc:
         logger.error("Server error: %s", exc, exc_info=True)
         raise
     finally:
         resources.network.server_stop()
-        resources.display_manager.connection_close()
+        resources.displayManager.connection_close()

@@ -55,19 +55,19 @@ def clientMessage_handle(
         logger:
             Runtime logger.
     """
-    logger.info("Received %s from %s", message.msg_type.value, client.address)
+    logger.info("Received %s from %s", message.msgType.value, client.address)
 
-    if message.msg_type == MessageType.HELLO:
+    if message.msgType == MessageType.HELLO:
         helloMessage_handle(client, message, network, logger)
         return
-    if message.msg_type == MessageType.KEEPALIVE:
+    if message.msgType == MessageType.KEEPALIVE:
         logger.debug("Keepalive received")
         return
-    if message.msg_type == MessageType.SCREEN_ENTER:
+    if message.msgType == MessageType.SCREEN_ENTER:
         logger.warning("Received deprecated SCREEN_ENTER message from client (ignored)")
         return
 
-    logger.warning("Unexpected message type: %s", message.msg_type.value)
+    logger.warning("Unexpected message type: %s", message.msgType.value)
 
 
 def helloMessage_handle(
@@ -95,8 +95,8 @@ def helloMessage_handle(
     logger.info(
         "Client handshake: version=%s, screen=%sx%s, name=%s",
         payload.get("version"),
-        client.screen_width,
-        client.screen_height,
+        client.screenWidth,
+        client.screenHeight,
         client.name,
     )
 
@@ -115,14 +115,14 @@ def clientGeometryFromPayload_apply(
     """
     if "screen_width" not in payload or "screen_height" not in payload:
         return
-    screen_width_raw: object = payload["screen_width"]
-    screen_height_raw: object = payload["screen_height"]
-    if not isinstance(screen_width_raw, (int, str)):
+    screenWidthRaw: object = payload["screen_width"]
+    screenHeightRaw: object = payload["screen_height"]
+    if not isinstance(screenWidthRaw, (int, str)):
         return
-    if not isinstance(screen_height_raw, (int, str)):
+    if not isinstance(screenHeightRaw, (int, str)):
         return
-    client.screen_width = int(screen_width_raw)
-    client.screen_height = int(screen_height_raw)
+    client.screenWidth = int(screenWidthRaw)
+    client.screenHeight = int(screenHeightRaw)
 
 
 def clientNameFromPayload_apply(
@@ -146,14 +146,14 @@ def clientNameFromPayload_apply(
     if "client_name" not in payload:
         return
 
-    normalized_name: str = str(payload["client_name"]).lower()
-    client.name = normalized_name
-    duplicateNameClients_disconnect(client, normalized_name, network, logger)
+    normalizedName: str = str(payload["client_name"]).lower()
+    client.name = normalizedName
+    duplicateNameClients_disconnect(client, normalizedName, network, logger)
 
 
 def duplicateNameClients_disconnect(
     client: ClientConnection,
-    normalized_name: str,
+    normalizedName: str,
     network: ServerNetwork,
     logger: LoggerProtocol,
 ) -> None:
@@ -162,21 +162,21 @@ def duplicateNameClients_disconnect(
     Args:
         client:
             Newly identified client.
-        normalized_name:
+        normalizedName:
             Lowercase normalized client name.
         network:
             Server network manager.
         logger:
             Runtime logger.
     """
-    for existing_client in list(network.clients):
-        if existing_client is client:
+    for existingClient in list(network.clients):
+        if existingClient is client:
             continue
-        if existing_client.name != normalized_name:
+        if existingClient.name != normalizedName:
             continue
         logger.warning(
             "Duplicate client name '%s' detected. Disconnecting old connection from %s.",
-            normalized_name,
-            existing_client.address,
+            normalizedName,
+            existingClient.address,
         )
-        network.client_disconnect(existing_client)
+        network.client_disconnect(existingClient)

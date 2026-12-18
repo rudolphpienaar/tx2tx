@@ -30,12 +30,12 @@ class JumpHotkeyConfig:
     """Hotkey sequence config for screen jumps."""
 
     enabled: bool
-    prefix_key: str
-    prefix_modifiers: list[str]
-    timeout_ms: int
-    west_key: str
-    east_key: str
-    center_key: str
+    prefixKey: str
+    prefixModifiers: list[str]
+    timeoutMs: int
+    westKey: str
+    eastKey: str
+    centerKey: str
 
 
 @dataclass
@@ -46,14 +46,14 @@ class ServerConfig:
     host: str
     port: int
     display: str | None
-    edge_threshold: int
-    velocity_threshold: float  # Minimum velocity (px/s) to cross boundary
-    poll_interval_ms: int
-    max_clients: int
-    client_position: str  # DEPRECATED: Position of client relative to server
-    panic_key: PanicKeyConfig  # Panic key to force return to CENTER
-    jump_hotkey: JumpHotkeyConfig  # Prefix jump hotkey for screen switching
-    overlay_enabled: bool  # Whether to use overlay window for cursor hiding
+    edgeThreshold: int
+    velocityThreshold: float  # Minimum velocity (px/s) to cross boundary
+    pollIntervalMs: int
+    maxClients: int
+    clientPosition: str  # DEPRECATED: Position of client relative to server
+    panicKey: PanicKeyConfig  # Panic key to force return to CENTER
+    jumpHotkey: JumpHotkeyConfig  # Prefix jump hotkey for screen switching
+    overlayEnabled: bool  # Whether to use overlay window for cursor hiding
 
 
 @dataclass
@@ -61,15 +61,15 @@ class ClientReconnectConfig:
     """Client reconnection settings"""
 
     enabled: bool
-    max_attempts: int
-    delay_seconds: float
+    maxAttempts: int
+    delaySeconds: float
 
 
 @dataclass
 class ClientConnectionConfig:
     """Client connection configuration settings"""
 
-    server_address: str
+    serverAddress: str
     display: str | None
     reconnect: ClientReconnectConfig
 
@@ -79,8 +79,8 @@ class ProtocolConfig:
     """Protocol configuration settings"""
 
     version: str
-    buffer_size: int
-    keepalive_interval: int
+    bufferSize: int
+    keepaliveInterval: int
 
 
 @dataclass
@@ -96,12 +96,12 @@ class LoggingConfig:
 class WaylandConfig:
     """Wayland backend settings"""
 
-    helper_command: str | None
-    screen_width: int | None
-    screen_height: int | None
+    helperCommand: str | None
+    screenWidth: int | None
+    screenHeight: int | None
     calibrate: bool
-    pointer_provider: str
-    gnome_bridge_socket: str | None
+    pointerProvider: str
+    gnomeBridgeSocket: str | None
 
 
 @dataclass
@@ -143,18 +143,18 @@ class ConfigLoader:
         Returns:
             Path to config file or None.
         """
-        for config_path in ConfigLoader.DEFAULT_CONFIG_PATHS:
-            path = Path(config_path).expanduser().resolve()
+        for configPath in ConfigLoader.DEFAULT_CONFIG_PATHS:
+            path = Path(configPath).expanduser().resolve()
             if path.exists() and path.is_file():
                 return path
         return None
 
     @staticmethod
-    def yaml_load(file_path: Path) -> dict[str, Any]:
+    def yaml_load(filePath: Path) -> dict[str, Any]:
         """Load YAML configuration file
 
         Args:
-            file_path: Path to YAML file
+            filePath: Path to YAML file
 
         Returns:
             Parsed configuration dictionary
@@ -163,11 +163,11 @@ class ConfigLoader:
             FileNotFoundError: If file does not exist
             yaml.YAMLError: If file is not valid YAML
         """
-        with open(file_path) as f:
+        with open(filePath) as f:
             data = yaml.safe_load(f)
 
         if not isinstance(data, dict):
-            raise ValueError(f"Config file {file_path} must contain a YAML dictionary")
+            raise ValueError(f"Config file {filePath} must contain a YAML dictionary")
 
         return data
 
@@ -185,119 +185,117 @@ class ConfigLoader:
             KeyError: If required configuration keys are missing
         """
         # Parse server config
-        server_data = data["server"]
+        serverData = data["server"]
 
         # Parse panic key config (default: Scroll_Lock with no modifiers)
-        panic_key_data = server_data.get("panic_key", {})
-        if isinstance(panic_key_data, str):
+        panicKeyData = serverData.get("panic_key", {})
+        if isinstance(panicKeyData, str):
             # Simple format: just a key name like "Scroll_Lock" or "Ctrl+Shift+Escape"
-            if "+" in panic_key_data:
-                parts = panic_key_data.split("+")
-                panic_key = PanicKeyConfig(key=parts[-1], modifiers=parts[:-1])
+            if "+" in panicKeyData:
+                parts = panicKeyData.split("+")
+                panicKey = PanicKeyConfig(key=parts[-1], modifiers=parts[:-1])
             else:
-                panic_key = PanicKeyConfig(key=panic_key_data, modifiers=[])
+                panicKey = PanicKeyConfig(key=panicKeyData, modifiers=[])
         else:
             # Dict format: {key: "Escape", modifiers: ["Ctrl", "Shift"]}
-            panic_key = PanicKeyConfig(
-                key=panic_key_data.get("key", "Scroll_Lock"),
-                modifiers=panic_key_data.get("modifiers", []),
+            panicKey = PanicKeyConfig(
+                key=panicKeyData.get("key", "Scroll_Lock"),
+                modifiers=panicKeyData.get("modifiers", []),
             )
 
-        jump_hotkey_data = server_data.get("jump_hotkey", {})
-        if isinstance(jump_hotkey_data, dict):
-            jump_prefix_data: str = str(jump_hotkey_data.get("prefix", "Ctrl+/"))
-            jump_prefix_parts: list[str] = [part for part in jump_prefix_data.split("+") if part]
-            jump_prefix_key: str = jump_prefix_parts[-1] if jump_prefix_parts else "/"
-            jump_prefix_modifiers: list[str] = (
-                jump_prefix_parts[:-1] if len(jump_prefix_parts) > 1 else ["Ctrl"]
+        jumpHotkeyData = serverData.get("jump_hotkey", {})
+        if isinstance(jumpHotkeyData, dict):
+            jumpPrefixData: str = str(jumpHotkeyData.get("prefix", "Ctrl+/"))
+            jumpPrefixParts: list[str] = [part for part in jumpPrefixData.split("+") if part]
+            jumpPrefixKey: str = jumpPrefixParts[-1] if jumpPrefixParts else "/"
+            jumpPrefixModifiers: list[str] = (
+                jumpPrefixParts[:-1] if len(jumpPrefixParts) > 1 else ["Ctrl"]
             )
-            jump_hotkey = JumpHotkeyConfig(
-                enabled=bool(jump_hotkey_data.get("enabled", False)),
-                prefix_key=jump_prefix_key,
-                prefix_modifiers=jump_prefix_modifiers,
-                timeout_ms=int(jump_hotkey_data.get("timeout_ms", 800)),
-                west_key=str(jump_hotkey_data.get("west", "1")),
-                east_key=str(jump_hotkey_data.get("east", "2")),
-                center_key=str(jump_hotkey_data.get("center", "0")),
+            jumpHotkey = JumpHotkeyConfig(
+                enabled=bool(jumpHotkeyData.get("enabled", False)),
+                prefixKey=jumpPrefixKey,
+                prefixModifiers=jumpPrefixModifiers,
+                timeoutMs=int(jumpHotkeyData.get("timeout_ms", 800)),
+                westKey=str(jumpHotkeyData.get("west", "1")),
+                eastKey=str(jumpHotkeyData.get("east", "2")),
+                centerKey=str(jumpHotkeyData.get("center", "0")),
             )
         else:
-            jump_hotkey = JumpHotkeyConfig(
+            jumpHotkey = JumpHotkeyConfig(
                 enabled=False,
-                prefix_key="/",
-                prefix_modifiers=["Ctrl"],
-                timeout_ms=800,
-                west_key="1",
-                east_key="2",
-                center_key="0",
+                prefixKey="/",
+                prefixModifiers=["Ctrl"],
+                timeoutMs=800,
+                westKey="1",
+                eastKey="2",
+                centerKey="0",
             )
 
         server = ServerConfig(
-            name=server_data.get("name", "TX2TX"),  # Default to TX2TX
-            host=server_data["host"],
-            port=server_data["port"],
-            display=server_data.get("display"),
-            edge_threshold=server_data["edge_threshold"],
-            velocity_threshold=server_data.get("velocity_threshold", 100.0),  # Default 100 px/s
-            poll_interval_ms=server_data["poll_interval_ms"],
-            max_clients=server_data["max_clients"],
-            client_position=server_data.get(
-                "client_position", "west"
-            ),  # DEPRECATED: Default to west
-            panic_key=panic_key,
-            jump_hotkey=jump_hotkey,
-            overlay_enabled=server_data.get("overlay_enabled", False),
+            name=serverData.get("name", "TX2TX"),  # Default to TX2TX
+            host=serverData["host"],
+            port=serverData["port"],
+            display=serverData.get("display"),
+            edgeThreshold=serverData["edge_threshold"],
+            velocityThreshold=serverData.get("velocity_threshold", 100.0),  # Default 100 px/s
+            pollIntervalMs=serverData["poll_interval_ms"],
+            maxClients=serverData["max_clients"],
+            clientPosition=serverData.get("client_position", "west"),  # DEPRECATED: Default to west
+            panicKey=panicKey,
+            jumpHotkey=jumpHotkey,
+            overlayEnabled=serverData.get("overlay_enabled", False),
         )
 
         # Parse named clients list
-        clients_data = data.get("clients", [])
+        clientsData = data.get("clients", [])
         clients = [
-            NamedClientConfig(name=client_entry["name"], position=client_entry["position"])
-            for client_entry in clients_data
+            NamedClientConfig(name=clientEntry["name"], position=clientEntry["position"])
+            for clientEntry in clientsData
         ]
 
         # Parse client connection config
-        client_data = data["client"]
-        reconnect_data = client_data["reconnect"]
+        clientData = data["client"]
+        reconnectData = clientData["reconnect"]
         reconnect = ClientReconnectConfig(
-            enabled=reconnect_data["enabled"],
-            max_attempts=reconnect_data["max_attempts"],
-            delay_seconds=reconnect_data["delay_seconds"],
+            enabled=reconnectData["enabled"],
+            maxAttempts=reconnectData["max_attempts"],
+            delaySeconds=reconnectData["delay_seconds"],
         )
         client = ClientConnectionConfig(
-            server_address=client_data["server_address"],
-            display=client_data.get("display"),
+            serverAddress=clientData["server_address"],
+            display=clientData.get("display"),
             reconnect=reconnect,
         )
 
         # Parse protocol config
-        protocol_data = data["protocol"]
+        protocolData = data["protocol"]
         protocol = ProtocolConfig(
-            version=protocol_data["version"],
-            buffer_size=protocol_data["buffer_size"],
-            keepalive_interval=protocol_data["keepalive_interval"],
+            version=protocolData["version"],
+            bufferSize=protocolData["buffer_size"],
+            keepaliveInterval=protocolData["keepalive_interval"],
         )
 
         # Parse logging config
-        logging_data = data["logging"]
+        loggingData = data["logging"]
         logging = LoggingConfig(
-            level=logging_data["level"],
-            file=logging_data.get("file"),
-            format=logging_data["format"],
+            level=loggingData["level"],
+            file=loggingData.get("file"),
+            format=loggingData["format"],
         )
 
         # Parse backend config (optional)
-        backend_data = data.get("backend", {})
-        backend_name = backend_data.get("name", "x11")
-        wayland_data = backend_data.get("wayland", {})
+        backendData = data.get("backend", {})
+        backendName = backendData.get("name", "x11")
+        waylandData = backendData.get("wayland", {})
         wayland = WaylandConfig(
-            helper_command=wayland_data.get("helper_command"),
-            screen_width=wayland_data.get("screen_width"),
-            screen_height=wayland_data.get("screen_height"),
-            calibrate=bool(wayland_data.get("calibrate", False)),
-            pointer_provider=str(wayland_data.get("pointer_provider", "helper")),
-            gnome_bridge_socket=wayland_data.get("gnome_bridge_socket"),
+            helperCommand=waylandData.get("helper_command"),
+            screenWidth=waylandData.get("screen_width"),
+            screenHeight=waylandData.get("screen_height"),
+            calibrate=bool(waylandData.get("calibrate", False)),
+            pointerProvider=str(waylandData.get("pointer_provider", "helper")),
+            gnomeBridgeSocket=waylandData.get("gnome_bridge_socket"),
         )
-        backend = BackendConfig(name=backend_name, wayland=wayland)
+        backend = BackendConfig(name=backendName, wayland=wayland)
 
         return Config(
             server=server,
@@ -309,11 +307,11 @@ class ConfigLoader:
         )
 
     @staticmethod
-    def config_load(file_path: Path | None = None) -> Config:
+    def config_load(filePath: Path | None = None) -> Config:
         """Load configuration from file
 
         Args:
-            file_path: Optional path to config file. If None, searches standard locations.
+            filePath: Optional path to config file. If None, searches standard locations.
 
         Returns:
             Parsed Config object
@@ -322,23 +320,23 @@ class ConfigLoader:
             FileNotFoundError: If config file not found
             ValueError: If config file is invalid
         """
-        if file_path is None:
-            file_path = ConfigLoader.configFile_find()
-            if file_path is None:
+        if filePath is None:
+            filePath = ConfigLoader.configFile_find()
+            if filePath is None:
                 raise FileNotFoundError(
                     f"Config file not found in standard locations: "
                     f"{ConfigLoader.DEFAULT_CONFIG_PATHS}"
                 )
 
-        data = ConfigLoader.yaml_load(file_path)
+        data = ConfigLoader.yaml_load(filePath)
         return ConfigLoader.config_parse(data)
 
     @staticmethod
-    def configWithOverrides_load(file_path: Path | None = None, **overrides: Any) -> Config:
+    def configWithOverrides_load(filePath: Path | None = None, **overrides: Any) -> Config:
         """Load configuration and apply command-line overrides
 
         Args:
-            file_path: Optional path to config file
+            filePath: Optional path to config file
             overrides: overrides value.
 
         Returns:
@@ -350,7 +348,7 @@ class ConfigLoader:
             port=25000
             )
         """
-        config = ConfigLoader.config_load(file_path)
+        config = ConfigLoader.config_load(filePath)
 
         # Apply overrides to server config
         if "name" in overrides and overrides["name"] is not None:
@@ -362,12 +360,12 @@ class ConfigLoader:
         if "display" in overrides:
             config.server.display = overrides["display"]
         if "edge_threshold" in overrides and overrides["edge_threshold"] is not None:
-            config.server.edge_threshold = overrides["edge_threshold"]
+            config.server.edgeThreshold = overrides["edge_threshold"]
         if "overlay_enabled" in overrides and overrides["overlay_enabled"] is not None:
-            config.server.overlay_enabled = overrides["overlay_enabled"]
+            config.server.overlayEnabled = overrides["overlay_enabled"]
 
         # Apply overrides to client config
         if "server_address" in overrides and overrides["server_address"] is not None:
-            config.client.server_address = overrides["server_address"]
+            config.client.serverAddress = overrides["server_address"]
 
         return config

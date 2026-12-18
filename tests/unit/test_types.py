@@ -99,15 +99,15 @@ class TestScreen:
         """Test normalize clamps coordinates to valid bounds before conversion."""
         screen = Screen(width=1920, height=1080)
 
-        below_zero = Position(x=-10, y=-5)
-        below_zero_npt = screen.coordinates_normalize(below_zero)
-        assert below_zero_npt.x == 0.0
-        assert below_zero_npt.y == 0.0
+        belowZero = Position(x=-10, y=-5)
+        belowZeroNpt = screen.coordinates_normalize(belowZero)
+        assert belowZeroNpt.x == 0.0
+        assert belowZeroNpt.y == 0.0
 
-        above_bounds = Position(x=2500, y=1200)
-        above_bounds_npt = screen.coordinates_normalize(above_bounds)
-        assert above_bounds_npt.x == 1.0
-        assert above_bounds_npt.y == 1.0
+        aboveBounds = Position(x=2500, y=1200)
+        aboveBoundsNpt = screen.coordinates_normalize(aboveBounds)
+        assert aboveBoundsNpt.x == 1.0
+        assert aboveBoundsNpt.y == 1.0
 
     def test_denormalize(self):
         """Test normalized to pixel coordinate conversion"""
@@ -144,18 +144,18 @@ class TestScreen:
 
     def test_different_resolutions(self):
         """Test coordinate transformation between different screen sizes"""
-        server_screen = Screen(width=2560, height=1440)
-        client_screen = Screen(width=1920, height=1080)
+        serverScreen = Screen(width=2560, height=1440)
+        clientScreen = Screen(width=1920, height=1080)
 
         # Server center position
-        server_pos = Position(x=1280, y=720)
+        serverPos = Position(x=1280, y=720)
 
         # Normalize on server
-        normalized = server_screen.coordinates_normalize(server_pos)
+        normalized = serverScreen.coordinates_normalize(serverPos)
         assert normalized.x == 0.5
         assert normalized.y == 0.5
 
         # Denormalize on client
-        client_pos = client_screen.coordinates_denormalize(normalized)
-        assert client_pos.x == 960  # Center of 1920
-        assert client_pos.y == 540  # Center of 1080
+        clientPos = clientScreen.coordinates_denormalize(normalized)
+        assert clientPos.x == 960  # Center of 1920
+        assert clientPos.y == 540  # Center of 1080

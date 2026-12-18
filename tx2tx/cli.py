@@ -179,10 +179,10 @@ def main() -> NoReturn:
     """Main entry point for unified tx2tx command"""
     args = arguments_parse()
 
-    log_level_override: str | None = logLevelOverride_get(args)
+    logLevelOverride: str | None = logLevelOverride_get(args)
 
     try:
-        argsWithLogLevel_apply(args, log_level_override)
+        argsWithLogLevel_apply(args, logLevelOverride)
         if clientMode_isEnabled(args):
             clientMode_run(args)
         else:
@@ -221,15 +221,15 @@ def logLevelOverride_get(args: argparse.Namespace) -> str | None:
     return None
 
 
-def argsWithLogLevel_apply(args: argparse.Namespace, log_level: str | None) -> None:
+def argsWithLogLevel_apply(args: argparse.Namespace, logLevel: str | None) -> None:
     """Apply optional log level override to args.
 
     Args:
         args: Parsed CLI args.
-        log_level: Optional log level string.
+        logLevel: Optional log level string.
     """
-    if log_level is not None:
-        args.log_level = log_level
+    if logLevel is not None:
+        args.log_level = logLevel
 
 
 def clientMode_isEnabled(args: argparse.Namespace) -> bool:
@@ -266,13 +266,13 @@ def serverMode_run(args: argparse.Namespace) -> None:
     """
     from tx2tx.server.main import server_run
 
-    overlay_enabled: bool | None = True if args.overlay else None
+    overlayEnabled: bool | None = True if args.overlay else None
     if args.x11native:
         args.x11native = True
-        overlay_enabled = False
+        overlayEnabled = False
     else:
         args.x11native = False
-    args.overlay_enabled = overlay_enabled
+    args.overlay_enabled = overlayEnabled
     server_run(args)
 
 

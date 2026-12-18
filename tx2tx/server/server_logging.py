@@ -16,37 +16,37 @@ __all__ = [
 ]
 
 
-def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
+def logging_setup(level: str, logFormat: str, logFile: str | None) -> None:
     """Configure logging handlers and version-tagged format string.
 
     Args:
         level:
             Effective log level token (for example `INFO` or `DEBUG`).
-        log_format:
+        logFormat:
             Base formatter string.
-        log_file:
+        logFile:
             Optional log file path.
     """
     handlers: list[logging.Handler] = [logging.StreamHandler()]
-    if log_file:
-        handlers.append(logging.FileHandler(log_file))
+    if logFile:
+        handlers.append(logging.FileHandler(logFile))
 
-    enhanced_format: str = logFormatWithVersion_get(log_format)
+    enhancedFormat: str = logFormatWithVersion_get(logFormat)
     logging.basicConfig(
         level=getattr(logging, level.upper()),
-        format=enhanced_format,
+        format=enhancedFormat,
         handlers=handlers,
     )
 
 
-def logFormatWithVersion_get(log_format: str) -> str:
+def logFormatWithVersion_get(logFormat: str) -> str:
     """Inject runtime version tag into timestamped log format.
 
     Args:
-        log_format:
+        logFormat:
             Base formatter string.
 
     Returns:
         Formatter string with embedded version token.
     """
-    return log_format.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")
+    return logFormat.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")

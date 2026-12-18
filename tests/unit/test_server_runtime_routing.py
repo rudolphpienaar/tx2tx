@@ -6,7 +6,7 @@ import logging
 
 from tx2tx.common.types import ScreenContext
 from tx2tx.server import transition_state
-from tx2tx.server.state import server_state
+from tx2tx.server.state import serverState
 
 
 class TestRemoteTargetRouting:
@@ -18,7 +18,7 @@ class TestRemoteTargetRouting:
         Returns:
             None.
         """
-        server_state.reset()
+        serverState.reset()
 
     def test_context_target_overrides_stale_active_target(self) -> None:
         """Context mapping must override stale cached target name.
@@ -26,21 +26,21 @@ class TestRemoteTargetRouting:
         Returns:
             None.
         """
-        context_to_client: dict[ScreenContext, str] = {
+        contextToClient: dict[ScreenContext, str] = {
             ScreenContext.WEST: "tabmux",
             ScreenContext.EAST: "penguin",
         }
-        server_state.context = ScreenContext.WEST
-        server_state.active_remote_client_name = "penguin"
+        serverState.context = ScreenContext.WEST
+        serverState.activeRemoteClientName = "penguin"
 
-        resolved_target_client_name: str | None = transition_state.remoteTargetClientName_get(
-            context_to_client=context_to_client,
-            server_state=server_state,
+        resolvedTargetClientName: str | None = transition_state.remoteTargetClientName_get(
+            contextToClient=contextToClient,
+            serverState=serverState,
             logger=logging.getLogger(__name__),
         )
 
-        assert resolved_target_client_name == "tabmux"
-        assert server_state.active_remote_client_name == "tabmux"
+        assert resolvedTargetClientName == "tabmux"
+        assert serverState.activeRemoteClientName == "tabmux"
 
     def test_context_target_populates_empty_active_target(self) -> None:
         """Context mapping should seed cached active target when unset.
@@ -48,21 +48,21 @@ class TestRemoteTargetRouting:
         Returns:
             None.
         """
-        context_to_client: dict[ScreenContext, str] = {
+        contextToClient: dict[ScreenContext, str] = {
             ScreenContext.WEST: "tabmux",
             ScreenContext.EAST: "penguin",
         }
-        server_state.context = ScreenContext.EAST
-        server_state.active_remote_client_name = None
+        serverState.context = ScreenContext.EAST
+        serverState.activeRemoteClientName = None
 
-        resolved_target_client_name: str | None = transition_state.remoteTargetClientName_get(
-            context_to_client=context_to_client,
-            server_state=server_state,
+        resolvedTargetClientName: str | None = transition_state.remoteTargetClientName_get(
+            contextToClient=contextToClient,
+            serverState=serverState,
             logger=logging.getLogger(__name__),
         )
 
-        assert resolved_target_client_name == "penguin"
-        assert server_state.active_remote_client_name == "penguin"
+        assert resolvedTargetClientName == "penguin"
+        assert serverState.activeRemoteClientName == "penguin"
 
     def test_fallback_to_active_target_when_context_unmapped(self) -> None:
         """Cached target should be used if current context has no configured client.
@@ -70,17 +70,17 @@ class TestRemoteTargetRouting:
         Returns:
             None.
         """
-        context_to_client: dict[ScreenContext, str] = {
+        contextToClient: dict[ScreenContext, str] = {
             ScreenContext.WEST: "tabmux",
             ScreenContext.EAST: "penguin",
         }
-        server_state.context = ScreenContext.NORTH
-        server_state.active_remote_client_name = "penguin"
+        serverState.context = ScreenContext.NORTH
+        serverState.activeRemoteClientName = "penguin"
 
-        resolved_target_client_name: str | None = transition_state.remoteTargetClientName_get(
-            context_to_client=context_to_client,
-            server_state=server_state,
+        resolvedTargetClientName: str | None = transition_state.remoteTargetClientName_get(
+            contextToClient=contextToClient,
+            serverState=serverState,
             logger=logging.getLogger(__name__),
         )
 
-        assert resolved_target_client_name == "penguin"
+        assert resolvedTargetClientName == "penguin"

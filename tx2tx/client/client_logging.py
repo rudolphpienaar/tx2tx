@@ -13,24 +13,24 @@ from tx2tx import BUILD_LABEL
 __all__ = ["logging_setup"]
 
 
-def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
+def logging_setup(level: str, logFormat: str, logFile: str | None) -> None:
     """Configure client logging handlers and format.
 
     Args:
         level:
             Log level name.
-        log_format:
+        logFormat:
             Base logging format string.
-        log_file:
+        logFile:
             Optional log-file path.
     """
     handlers: list[logging.Handler] = [logging.StreamHandler()]
-    if log_file:
-        handlers.append(logging.FileHandler(log_file))
+    if logFile:
+        handlers.append(logging.FileHandler(logFile))
 
-    enhanced_format: str = log_format.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")
+    enhancedFormat: str = logFormat.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")
     logging.basicConfig(
         level=getattr(logging, level.upper()),
-        format=enhanced_format,
+        format=enhancedFormat,
         handlers=handlers,
     )

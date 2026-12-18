@@ -30,13 +30,13 @@ class _FakeDevice:
             fd: Fake file descriptor.
         """
         self.fd: int = fd
-        self.grab_calls: int = 0
-        self.ungrab_calls: int = 0
-        self.ungrab_should_fail: bool = False
+        self.grabCalls: int = 0
+        self.ungrabCalls: int = 0
+        self.ungrabShouldFail: bool = False
 
     def grab(self) -> None:
         """Record grab call."""
-        self.grab_calls += 1
+        self.grabCalls += 1
 
     def ungrab(self) -> None:
         """Record ungrab call or raise when configured.
@@ -44,8 +44,8 @@ class _FakeDevice:
         Raises:
             RuntimeError: When configured to fail.
         """
-        self.ungrab_calls += 1
-        if self.ungrab_should_fail:
+        self.ungrabCalls += 1
+        if self.ungrabShouldFail:
             raise RuntimeError("simulated ungrab failure")
 
 
@@ -56,20 +56,20 @@ class TestGrabRefCounter:
         """Ungrab failure should clear local refcount for recovery.
 
         After a failed ungrab, next grab must attempt a real kernel grab
-        instead of returning `already_grabbed` from stale userspace state.
+        instead of returning `alreadyGrabbed` from stale userspace state.
         """
-        ref_counter = GrabRefCounter(_FakeRegistry())
+        refCounter = GrabRefCounter(_FakeRegistry())
         device = _FakeDevice(fd=10)
 
-        first_grab_status, _ = ref_counter.grab_apply(device)
-        assert first_grab_status == "grabbed"
-        assert device.grab_calls == 1
+        firstGrabStatus, _ = refCounter.grab_apply(device)
+        assert firstGrabStatus == "grabbed"
+        assert device.grabCalls == 1
 
-        device.ungrab_should_fail = True
-        ungrab_status, _ = ref_counter.ungrab_apply(device)
-        assert ungrab_status == "failed"
+        device.ungrabShouldFail = True
+        ungrabStatus, _ = refCounter.ungrab_apply(device)
+        assert ungrabStatus == "failed"
 
-        device.ungrab_should_fail = False
-        second_grab_status, _ = ref_counter.grab_apply(device)
-        assert second_grab_status == "grabbed"
-        assert device.grab_calls == 2
+        device.ungrabShouldFail = False
+        secondGrabStatus, _ = refCounter.grab_apply(device)
+        assert secondGrabStatus == "grabbed"
+        assert device.grabCalls == 2

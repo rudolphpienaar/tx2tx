@@ -14,46 +14,46 @@ class DummyRuntimeState:
     """Minimal runtime-state test double."""
 
     context: ScreenContext = ScreenContext.CENTER
-    last_center_switch_time: float = 0.0
-    last_remote_switch_time: float = 0.0
-    boundary_crossed: bool = False
-    target_warp_position: Position | None = None
-    last_sent_position: Position | None = None
-    active_remote_client_name: str | None = None
-    jump_hotkey_armed_until: float = 0.0
-    jump_hotkey_swallow_keysyms: set[int] = field(default_factory=set)
-    jump_hotkey_pending_target_context: ScreenContext | None = None
+    lastCenterSwitchTime: float = 0.0
+    lastRemoteSwitchTime: float = 0.0
+    boundaryCrossed: bool = False
+    targetWarpPosition: Position | None = None
+    lastSentPosition: Position | None = None
+    activeRemoteClientName: str | None = None
+    jumpHotkeyArmedUntil: float = 0.0
+    jumpHotkeySwallowKeysyms: set[int] = field(default_factory=set)
+    jumpHotkeyPendingTargetContext: ScreenContext | None = None
 
     def reset(self) -> None:
         """Reset runtime-state fields."""
         self.context = ScreenContext.CENTER
-        self.last_center_switch_time = 0.0
-        self.last_remote_switch_time = 0.0
-        self.boundary_crossed = False
-        self.target_warp_position = None
-        self.last_sent_position = None
-        self.active_remote_client_name = None
-        self.jump_hotkey_armed_until = 0.0
-        self.jump_hotkey_swallow_keysyms = set()
-        self.jump_hotkey_pending_target_context = None
+        self.lastCenterSwitchTime = 0.0
+        self.lastRemoteSwitchTime = 0.0
+        self.boundaryCrossed = False
+        self.targetWarpPosition = None
+        self.lastSentPosition = None
+        self.activeRemoteClientName = None
+        self.jumpHotkeyArmedUntil = 0.0
+        self.jumpHotkeySwallowKeysyms = set()
+        self.jumpHotkeyPendingTargetContext = None
 
     def boundaryCrossed_clear(self) -> None:
         """Clear boundary-crossing marker."""
-        self.boundary_crossed = False
-        self.target_warp_position = None
+        self.boundaryCrossed = False
+        self.targetWarpPosition = None
 
-    def positionChanged_check(self, current_position: Position) -> bool:
+    def positionChanged_check(self, currentPosition: Position) -> bool:
         """Check position update against last sent value."""
-        if self.last_sent_position is None:
+        if self.lastSentPosition is None:
             return True
         return (
-            self.last_sent_position.x != current_position.x
-            or self.last_sent_position.y != current_position.y
+            self.lastSentPosition.x != currentPosition.x
+            or self.lastSentPosition.y != currentPosition.y
         )
 
     def lastSentPosition_update(self, position: Position) -> None:
         """Update last-sent position."""
-        self.last_sent_position = position
+        self.lastSentPosition = position
 
 
 class TestRecoveryState:
@@ -61,85 +61,85 @@ class TestRecoveryState:
 
     def test_entryPositionMapping_resolves_expected_edges(self) -> None:
         """Entry-position mapping must invert previous REMOTE context."""
-        screen_geometry: Screen = Screen(width=3840, height=2160)
-        current_position: Position = Position(x=1000, y=1200)
+        screenGeometry: Screen = Screen(width=3840, height=2160)
+        currentPosition: Position = Position(x=1000, y=1200)
 
-        west_position: Position = recovery_state.centerRevertEntryPosition_get(
-            previous_context=ScreenContext.WEST,
-            current_position=current_position,
-            screen_geometry=screen_geometry,
+        westPosition: Position = recovery_state.centerRevertEntryPosition_get(
+            previousContext=ScreenContext.WEST,
+            currentPosition=currentPosition,
+            screenGeometry=screenGeometry,
         )
-        east_position: Position = recovery_state.centerRevertEntryPosition_get(
-            previous_context=ScreenContext.EAST,
-            current_position=current_position,
-            screen_geometry=screen_geometry,
+        eastPosition: Position = recovery_state.centerRevertEntryPosition_get(
+            previousContext=ScreenContext.EAST,
+            currentPosition=currentPosition,
+            screenGeometry=screenGeometry,
         )
-        north_position: Position = recovery_state.centerRevertEntryPosition_get(
-            previous_context=ScreenContext.NORTH,
-            current_position=current_position,
-            screen_geometry=screen_geometry,
+        northPosition: Position = recovery_state.centerRevertEntryPosition_get(
+            previousContext=ScreenContext.NORTH,
+            currentPosition=currentPosition,
+            screenGeometry=screenGeometry,
         )
-        south_position: Position = recovery_state.centerRevertEntryPosition_get(
-            previous_context=ScreenContext.SOUTH,
-            current_position=current_position,
-            screen_geometry=screen_geometry,
+        southPosition: Position = recovery_state.centerRevertEntryPosition_get(
+            previousContext=ScreenContext.SOUTH,
+            currentPosition=currentPosition,
+            screenGeometry=screenGeometry,
         )
 
-        assert west_position == Position(x=30, y=1200)
-        assert east_position == Position(x=3810, y=1200)
-        assert north_position == Position(x=1000, y=30)
-        assert south_position == Position(x=1000, y=2130)
+        assert westPosition == Position(x=30, y=1200)
+        assert eastPosition == Position(x=3810, y=1200)
+        assert northPosition == Position(x=1000, y=30)
+        assert southPosition == Position(x=1000, y=2130)
 
     def test_revertFromRemote_updatesStateAndWarps(self, monkeypatch) -> None:
         """Remote revert should reset state, unlock input, and warp to entry edge."""
         monkeypatch.setattr(recovery_state.time, "sleep", lambda _: None)
 
-        runtime_state: DummyRuntimeState = DummyRuntimeState(context=ScreenContext.EAST)
-        runtime_state.boundary_crossed = True
-        runtime_state.last_sent_position = Position(x=99, y=88)
-        runtime_state.active_remote_client_name = "penguin"
+        runtimeState: DummyRuntimeState = DummyRuntimeState(context=ScreenContext.EAST)
+        runtimeState.boundaryCrossed = True
+        runtimeState.lastSentPosition = Position(x=99, y=88)
+        runtimeState.activeRemoteClientName = "penguin"
 
-        display_manager = Mock()
-        pointer_tracker = Mock()
+        displayManager = Mock()
+        pointerTracker = Mock()
         logger = Mock()
 
         recovery_state.state_revertToCenter(
-            display_manager=display_manager,
-            screen_geometry=Screen(width=3840, height=2160),
+            displayManager=displayManager,
+            screenGeometry=Screen(width=3840, height=2160),
             position=Position(x=100, y=777),
-            pointer_tracker=pointer_tracker,
-            runtime_state=runtime_state,
+            pointerTracker=pointerTracker,
+            runtimeState=runtimeState,
             logger=logger,
         )
 
-        assert runtime_state.context == ScreenContext.CENTER
-        assert runtime_state.boundary_crossed is False
-        assert runtime_state.last_sent_position is None
-        assert runtime_state.active_remote_client_name is None
+        assert runtimeState.context == ScreenContext.CENTER
+        assert runtimeState.boundaryCrossed is False
+        assert runtimeState.lastSentPosition is None
+        assert runtimeState.activeRemoteClientName is None
 
-        display_manager.keyboard_ungrab.assert_called_once()
-        display_manager.pointer_ungrab.assert_called_once()
-        display_manager.cursor_show.assert_called_once()
-        display_manager.cursorPosition_set.assert_called_once_with(Position(x=3810, y=777))
-        pointer_tracker.reset.assert_called_once()
+        displayManager.keyboard_ungrab.assert_called_once()
+        displayManager.pointer_ungrab.assert_called_once()
+        displayManager.cursor_show.assert_called_once()
+        displayManager.cursorPosition_set.assert_called_once_with(Position(x=3810, y=777))
+        pointerTracker.reset.assert_called_once()
 
     def test_revertNoop_whenAlreadyCenter(self) -> None:
         """CENTER context should bypass revert side effects."""
-        runtime_state: DummyRuntimeState = DummyRuntimeState(context=ScreenContext.CENTER)
-        display_manager = Mock()
-        pointer_tracker = Mock()
+        runtimeState: DummyRuntimeState = DummyRuntimeState(context=ScreenContext.CENTER)
+        displayManager = Mock()
+        pointerTracker = Mock()
         logger = Mock()
 
         recovery_state.state_revertToCenter(
-            display_manager=display_manager,
-            screen_geometry=Screen(width=3840, height=2160),
+            displayManager=displayManager,
+            screenGeometry=Screen(width=3840, height=2160),
             position=Position(x=10, y=20),
-            pointer_tracker=pointer_tracker,
-            runtime_state=runtime_state,
+            pointerTracker=pointerTracker,
+            runtimeState=runtimeState,
             logger=logger,
         )
 
-        display_manager.keyboard_ungrab.assert_not_called()
-        display_manager.pointer_ungrab.assert_not_called()
-        display_manager.cursorPosition_set.assert_not_called()
-        pointer_tracker.reset.assert_not_called()
+        displayManager.keyboard_ungrab.assert_not_called()
+        displayManager.pointer_ungrab.assert_not_called()
+        displayManager.cursorPosition_set.assert_not_called()
+        pointerTracker.reset.assert_not_called()

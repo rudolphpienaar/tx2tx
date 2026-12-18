@@ -18,21 +18,21 @@ MAX_BUFFER_SIZE = 1024 * 1024
 class ClientConnection:
     """Represents a connected client"""
 
-    def __init__(self, client_socket: socket.socket, address: tuple[str, int]) -> None:
+    def __init__(self, clientSocket: socket.socket, address: tuple[str, int]) -> None:
         """Initialize client connection
 
         Args:
-            client_socket: client_socket value.
+            clientSocket: clientSocket value.
             address: address value.
 
         Returns:
             Result value.
         """
-        self.socket: socket.socket = client_socket
+        self.socket: socket.socket = clientSocket
         self.address: tuple[str, int] = address
         self.buffer: str = ""
-        self.screen_width: int | None = None
-        self.screen_height: int | None = None
+        self.screenWidth: int | None = None
+        self.screenHeight: int | None = None
         self.name: str | None = None
 
     def message_send(self, message: Message) -> None:
@@ -109,23 +109,23 @@ class ClientConnection:
 class ServerNetwork:
     """TCP server for accepting and managing client connections"""
 
-    def __init__(self, host: str, port: int, max_clients: int = 1) -> None:
+    def __init__(self, host: str, port: int, maxClients: int = 1) -> None:
         """Initialize server network
 
         Args:
             host: host value.
             port: port value.
-            max_clients: max_clients value.
+            maxClients: maxClients value.
 
         Returns:
             Result value.
         """
         self.host: str = host
         self.port: int = port
-        self.max_clients: int = max_clients
-        self.server_socket: socket.socket | None = None
+        self.maxClients: int = maxClients
+        self.serverSocket: socket.socket | None = None
         self.clients: list[ClientConnection] = []
-        self.is_running: bool = False
+        self.isRunning: bool = False
 
     def server_start(self) -> None:
         """Start TCP server and begin listening for connections
@@ -136,12 +136,12 @@ class ServerNetwork:
         Returns:
             Result value.
         """
-        self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.server_socket.bind((self.host, self.port))
-        self.server_socket.listen(self.max_clients)
-        self.server_socket.setblocking(False)
-        self.is_running = True
+        self.serverSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.serverSocket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.serverSocket.bind((self.host, self.port))
+        self.serverSocket.listen(self.maxClients)
+        self.serverSocket.setblocking(False)
+        self.isRunning = True
 
         logger.info(f"Server listening on {self.host}:{self.port}")
 
@@ -155,20 +155,20 @@ class ServerNetwork:
             Result value.
         """
         """Stop server and close all connections"""
-        self.is_running = False
+        self.isRunning = False
 
         # Close all client connections
         for client in self.clients[:]:
             self.client_disconnect(client)
 
         # Close server socket
-        if self.server_socket:
+        if self.serverSocket:
             try:
-                self.server_socket.close()
+                self.serverSocket.close()
             except Exception as e:
                 logger.error(f"Error closing server socket: {e}")
             finally:
-                self.server_socket = None
+                self.serverSocket = None
 
         logger.info("Server stopped")
 
@@ -182,30 +182,30 @@ class ServerNetwork:
             Result value.
         """
         """Accept pending client connections (non-blocking)"""
-        if not self.server_socket:
+        if not self.serverSocket:
             return
 
         # Use select to check if there's a pending connection
-        readable, _, _ = select.select([self.server_socket], [], [], 0)
+        readable, _, _ = select.select([self.serverSocket], [], [], 0)
         if not readable:
             return
 
         try:
-            client_socket, address = self.server_socket.accept()
-            client_socket.setblocking(False)
+            clientSocket, address = self.serverSocket.accept()
+            clientSocket.setblocking(False)
 
             # Check if we've reached max clients
-            if len(self.clients) >= self.max_clients:
+            if len(self.clients) >= self.maxClients:
                 logger.warning(f"Max clients reached, rejecting {address}")
-                client_socket.close()
+                clientSocket.close()
                 return
 
-            client = ClientConnection(client_socket, address)
+            client = ClientConnection(clientSocket, address)
             self.clients.append(client)
 
             # Send hello message
-            hello_msg = MessageBuilder.helloMessage_create()
-            client.message_send(hello_msg)
+            helloMsg = MessageBuilder.helloMessage_create()
+            client.message_send(helloMsg)
 
             logger.info(f"Client connected: {address}")
 
@@ -271,50 +271,50 @@ class ServerNetwork:
                 logger.error(f"Error sending to {client.address}: {e}")
                 self.client_disconnect(client)
 
-    def messageToClient_send(self, client_name: str, message: Message) -> bool:
+    def messageToClient_send(self, clientName: str, message: Message) -> bool:
         """Send message to a specific client by name
 
         Args:
-            client_name: Name of client to send to
+            clientName: Name of client to send to
             message: Message to send
 
         Returns:
             True if sent, False if client not found
         """
-        target_client: ClientConnection | None = self.clientByName_get(client_name)
+        targetClient: ClientConnection | None = self.clientByName_get(clientName)
 
-        if target_client:
+        if targetClient:
             try:
-                target_client.message_send(message)
+                targetClient.message_send(message)
                 return True
             except Exception as e:
-                logger.error(f"Error sending to {target_client.address}: {e}")
-                self.client_disconnect(target_client)
+                logger.error(f"Error sending to {targetClient.address}: {e}")
+                self.client_disconnect(targetClient)
                 return False
         return False
 
-    def clientByName_get(self, client_name: str) -> ClientConnection | None:
+    def clientByName_get(self, clientName: str) -> ClientConnection | None:
         """Resolve a target client for a configured client name.
 
         Args:
-            client_name: Configured client name.
+            clientName: Configured client name.
 
         Returns:
             Matching client connection or None.
         """
-        matched_clients: list[ClientConnection] = [
-            client for client in self.clients if client.name == client_name
+        matchedClients: list[ClientConnection] = [
+            client for client in self.clients if client.name == clientName
         ]
-        if len(matched_clients) == 1:
-            return matched_clients[0]
-        if len(matched_clients) > 1:
-            selected_client: ClientConnection = matched_clients[-1]
+        if len(matchedClients) == 1:
+            return matchedClients[0]
+        if len(matchedClients) > 1:
+            selectedClient: ClientConnection = matchedClients[-1]
             logger.warning(
                 "Multiple clients matched '%s'; routing to most recent %s",
-                client_name,
-                selected_client.address,
+                clientName,
+                selectedClient.address,
             )
-            return selected_client
+            return selectedClient
 
         return None
 

@@ -18,15 +18,15 @@ class TestRemoteReturnTriggeredCheck:
         Returns:
             None.
         """
-        should_return: bool = _remoteReturnTriggered_check(
+        shouldReturn: bool = _remoteReturnTriggered_check(
             context=ScreenContext.EAST,
             position=Position(x=0, y=1000),
-            screen_geometry=Screen(width=3840, height=2160),
+            screenGeometry=Screen(width=3840, height=2160),
             velocity=2000.0,
-            velocity_threshold=50.0,
-            remote_switch_age_seconds=0.10,
+            velocityThreshold=50.0,
+            remoteSwitchAgeSeconds=0.10,
         )
-        assert not should_return
+        assert not shouldReturn
 
 
 class TestParkingPositionFromContext:
@@ -38,13 +38,13 @@ class TestParkingPositionFromContext:
         Returns:
             None.
         """
-        parking_position: Position = _parkingPositionFromContext_get(
-            target_context=ScreenContext.EAST,
+        parkingPosition: Position = _parkingPositionFromContext_get(
+            targetContext=ScreenContext.EAST,
             position=Position(x=100, y=200),
-            screen_geometry=Screen(width=3840, height=2160),
-            center_parking_enabled=True,
+            screenGeometry=Screen(width=3840, height=2160),
+            centerParkingEnabled=True,
         )
-        assert parking_position == Position(x=1920, y=1080)
+        assert parkingPosition == Position(x=1920, y=1080)
 
     def test_returnAllowed_afterGuard_whenBoundaryAndVelocitySatisfied(self) -> None:
         """Return should trigger after guard window when boundary and velocity match.
@@ -52,15 +52,15 @@ class TestParkingPositionFromContext:
         Returns:
             None.
         """
-        should_return: bool = _remoteReturnTriggered_check(
+        shouldReturn: bool = _remoteReturnTriggered_check(
             context=ScreenContext.EAST,
             position=Position(x=0, y=1000),
-            screen_geometry=Screen(width=3840, height=2160),
+            screenGeometry=Screen(width=3840, height=2160),
             velocity=2000.0,
-            velocity_threshold=50.0,
-            remote_switch_age_seconds=2.0,
+            velocityThreshold=50.0,
+            remoteSwitchAgeSeconds=2.0,
         )
-        assert should_return
+        assert shouldReturn
 
     def test_returnSuppressed_afterGuard_whenVelocityTooLow(self) -> None:
         """Return must stay suppressed when velocity threshold is not met.
@@ -68,12 +68,12 @@ class TestParkingPositionFromContext:
         Returns:
             None.
         """
-        should_return: bool = _remoteReturnTriggered_check(
+        shouldReturn: bool = _remoteReturnTriggered_check(
             context=ScreenContext.EAST,
             position=Position(x=0, y=1000),
-            screen_geometry=Screen(width=3840, height=2160),
+            screenGeometry=Screen(width=3840, height=2160),
             velocity=10.0,
-            velocity_threshold=50.0,
-            remote_switch_age_seconds=2.0,
+            velocityThreshold=50.0,
+            remoteSwitchAgeSeconds=2.0,
         )
-        assert not should_return
+        assert not shouldReturn

@@ -15,23 +15,23 @@ class X11DisplayBackend(DisplayBackend):
 
     def __init__(
         self,
-        display_name: str | None = None,
-        overlay_enabled: bool = False,
+        displayName: str | None = None,
+        overlayEnabled: bool = False,
         x11native: bool = False,
     ) -> None:
         """Initialize X11 display backend.
 
         Args:
-            display_name: display_name value.
-            overlay_enabled: overlay_enabled value.
+            displayName: displayName value.
+            overlayEnabled: overlayEnabled value.
             x11native: x11native value.
 
         Returns:
             Result value.
         """
-        self._display_manager: DisplayManager = DisplayManager(
-            display_name=display_name,
-            overlay_enabled=overlay_enabled,
+        self._displayManager: DisplayManager = DisplayManager(
+            displayName=displayName,
+            overlayEnabled=overlayEnabled,
             x11native=x11native,
         )
 
@@ -45,7 +45,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Establish connection to the X11 display."""
-        self._display_manager.connection_establish()
+        self._displayManager.connection_establish()
 
     def connection_close(self) -> None:
         """Close connection to the X11 display.
@@ -57,7 +57,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Close connection to the X11 display."""
-        self._display_manager.connection_close()
+        self._displayManager.connection_close()
 
     def connection_sync(self) -> None:
         """Flush and synchronize the X11 connection.
@@ -69,7 +69,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Flush and synchronize the X11 connection."""
-        self._display_manager.connection_sync()
+        self._displayManager.connection_sync()
 
     def screenGeometry_get(self) -> Screen:
         """Return screen geometry for the X11 display.
@@ -81,7 +81,7 @@ class X11DisplayBackend(DisplayBackend):
             Screen geometry.
         """
         """Return screen geometry for the X11 display."""
-        return self._display_manager.screenGeometry_get()
+        return self._displayManager.screenGeometry_get()
 
     def pointerPosition_get(self) -> Position:
         """Return current pointer position from X11.
@@ -93,11 +93,11 @@ class X11DisplayBackend(DisplayBackend):
             Pointer position.
         """
         """Return current pointer position from X11."""
-        display = self._display_manager.display_get()
+        display = self._displayManager.display_get()
         screen = display.screen()
         root = screen.root
-        pointer_data = root.query_pointer()
-        return Position(x=pointer_data.root_x, y=pointer_data.root_y)
+        pointerData = root.query_pointer()
+        return Position(x=pointerData.root_x, y=pointerData.root_y)
 
     def cursorPosition_set(self, position: Position) -> None:
         """Set cursor position in X11.
@@ -109,7 +109,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Set cursor position in X11."""
-        self._display_manager.cursorPosition_set(position)
+        self._displayManager.cursorPosition_set(position)
 
     def pointer_grab(self) -> None:
         """Grab the pointer at the X11 level.
@@ -121,7 +121,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Grab the pointer at the X11 level."""
-        self._display_manager.pointer_grab()
+        self._displayManager.pointer_grab()
 
     def pointer_ungrab(self) -> None:
         """Release the pointer grab in X11.
@@ -133,7 +133,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Release the pointer grab in X11."""
-        self._display_manager.pointer_ungrab()
+        self._displayManager.pointer_ungrab()
 
     def keyboard_grab(self) -> None:
         """Grab the keyboard at the X11 level.
@@ -145,7 +145,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Grab the keyboard at the X11 level."""
-        self._display_manager.keyboard_grab()
+        self._displayManager.keyboard_grab()
 
     def keyboard_ungrab(self) -> None:
         """Release the keyboard grab in X11.
@@ -157,7 +157,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Release the keyboard grab in X11."""
-        self._display_manager.keyboard_ungrab()
+        self._displayManager.keyboard_ungrab()
 
     def cursor_hide(self) -> None:
         """Hide the cursor in X11.
@@ -169,7 +169,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Hide the cursor in X11."""
-        self._display_manager.cursor_hide()
+        self._displayManager.cursor_hide()
 
     def cursor_show(self) -> None:
         """Show the cursor in X11.
@@ -181,7 +181,7 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Show the cursor in X11."""
-        self._display_manager.cursor_show()
+        self._displayManager.cursor_show()
 
     def session_isNative_check(self) -> bool:
         """Return True if the session is native X11.
@@ -205,22 +205,22 @@ class X11DisplayBackend(DisplayBackend):
             Result value.
         """
         """Access underlying DisplayManager (X11-specific)."""
-        return self._display_manager
+        return self._displayManager
 
 
 class X11InputCapturer(InputCapturer):
     """Input capturer using X11 events."""
 
-    def __init__(self, display_backend: X11DisplayBackend) -> None:
+    def __init__(self, displayBackend: X11DisplayBackend) -> None:
         """Initialize X11 input capturer.
 
         Args:
-            display_backend: display_backend value.
+            displayBackend: displayBackend value.
 
         Returns:
             Result value.
         """
-        self._display_backend: X11DisplayBackend = display_backend
+        self._displayBackend: X11DisplayBackend = displayBackend
 
     def inputEvents_read(self) -> tuple[list[InputEvent], int]:
         """Read pending X11 input events.
@@ -231,9 +231,9 @@ class X11InputCapturer(InputCapturer):
         Returns:
             Tuple of input events and modifier state.
         """
-        display = self._display_backend.displayManager_get().display_get()
+        display = self._displayBackend.displayManager_get().display_get()
         events: list[InputEvent] = []
-        modifier_state = 0
+        modifierState = 0
 
         while display.pending_events() > 0:
             event = display.next_event()
@@ -241,60 +241,60 @@ class X11InputCapturer(InputCapturer):
             if event.type == X.ButtonPress:
                 events.append(
                     MouseEvent(
-                        event_type=EventType.MOUSE_BUTTON_PRESS,
+                        eventType=EventType.MOUSE_BUTTON_PRESS,
                         position=Position(x=event.root_x, y=event.root_y),
                         button=event.detail,
                     )
                 )
-                modifier_state = event.state
+                modifierState = event.state
             elif event.type == X.ButtonRelease:
                 events.append(
                     MouseEvent(
-                        event_type=EventType.MOUSE_BUTTON_RELEASE,
+                        eventType=EventType.MOUSE_BUTTON_RELEASE,
                         position=Position(x=event.root_x, y=event.root_y),
                         button=event.detail,
                     )
                 )
-                modifier_state = event.state
+                modifierState = event.state
             elif event.type == X.KeyPress:
                 events.append(
                     KeyEvent(
-                        event_type=EventType.KEY_PRESS,
+                        eventType=EventType.KEY_PRESS,
                         keycode=event.detail,
                         keysym=display.keycode_to_keysym(event.detail, 0),
                         state=event.state,
                     )
                 )
-                modifier_state = event.state
+                modifierState = event.state
             elif event.type == X.KeyRelease:
                 events.append(
                     KeyEvent(
-                        event_type=EventType.KEY_RELEASE,
+                        eventType=EventType.KEY_RELEASE,
                         keycode=event.detail,
                         keysym=display.keycode_to_keysym(event.detail, 0),
                         state=event.state,
                     )
                 )
-                modifier_state = event.state
+                modifierState = event.state
 
-        return events, modifier_state
+        return events, modifierState
 
 
 class X11InputInjector(InputInjector):
     """Input injector using X11 XTest."""
 
-    def __init__(self, display_backend: X11DisplayBackend) -> None:
+    def __init__(self, displayBackend: X11DisplayBackend) -> None:
         """Initialize X11 input injector.
 
         Args:
-            display_backend: display_backend value.
+            displayBackend: displayBackend value.
 
         Returns:
             Result value.
         """
-        self._display_backend: X11DisplayBackend = display_backend
+        self._displayBackend: X11DisplayBackend = displayBackend
         self._injector: EventInjector = EventInjector(
-            display_manager=display_backend.displayManager_get()
+            displayManager=displayBackend.displayManager_get()
         )
 
     def injectionReady_check(self) -> bool:

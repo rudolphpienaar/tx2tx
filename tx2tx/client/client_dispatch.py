@@ -29,8 +29,8 @@ __all__ = [
 def serverMessage_handle(
     message: Message,
     injector: InputInjector | None = None,
-    display_manager: DisplayBackend | None = None,
-    software_cursor: SoftwareCursor | None = None,
+    displayManager: DisplayBackend | None = None,
+    softwareCursor: SoftwareCursor | None = None,
 ) -> None:
     """Dispatch a single server message to the proper handler.
 
@@ -39,40 +39,40 @@ def serverMessage_handle(
             Incoming protocol message.
         injector:
             Optional injector used for input replay.
-        display_manager:
+        displayManager:
             Optional display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor overlay.
     """
-    logger.info("Received %s from server", message.msg_type.value)
+    logger.info("Received %s from server", message.msgType.value)
 
-    if message.msg_type == MessageType.HELLO:
+    if message.msgType == MessageType.HELLO:
         logger.info("Server handshake: %s", message.payload)
         return
-    if message.msg_type == MessageType.SCREEN_INFO:
+    if message.msgType == MessageType.SCREEN_INFO:
         logger.info("Server screen info: %s", message.payload)
         return
-    if message.msg_type == MessageType.SCREEN_LEAVE:
+    if message.msgType == MessageType.SCREEN_LEAVE:
         logger.debug("Received SCREEN_LEAVE (informational)")
         return
-    if message.msg_type == MessageType.SCREEN_ENTER:
+    if message.msgType == MessageType.SCREEN_ENTER:
         logger.debug("Received SCREEN_ENTER (informational)")
         return
-    if message.msg_type == MessageType.MOUSE_EVENT:
-        mouseMessage_handle(message, injector, display_manager, software_cursor)
+    if message.msgType == MessageType.MOUSE_EVENT:
+        mouseMessage_handle(message, injector, displayManager, softwareCursor)
         return
-    if message.msg_type == MessageType.KEY_EVENT:
+    if message.msgType == MessageType.KEY_EVENT:
         keyMessage_handle(message, injector)
         return
 
-    logger.debug("Message: %s", message.msg_type.value)
+    logger.debug("Message: %s", message.msgType.value)
 
 
 def mouseMessage_handle(
     message: Message,
     injector: InputInjector | None,
-    display_manager: DisplayBackend | None,
-    software_cursor: SoftwareCursor | None,
+    displayManager: DisplayBackend | None,
+    softwareCursor: SoftwareCursor | None,
 ) -> None:
     """Handle incoming mouse event message.
 
@@ -81,75 +81,75 @@ def mouseMessage_handle(
             Incoming protocol message.
         injector:
             Optional input injector.
-        display_manager:
+        displayManager:
             Optional display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor.
     """
-    if injector is None or display_manager is None:
+    if injector is None or displayManager is None:
         logger.warning("Received mouse event but injector or display_manager not available")
         return
 
-    mouse_event: MouseEvent = MessageParser.mouseEvent_parse(message)
-    actual_event: MouseEvent | None = mouseEventForInjection_build(
-        mouse_event=mouse_event,
-        display_manager=display_manager,
-        software_cursor=software_cursor,
+    mouseEvent: MouseEvent = MessageParser.mouseEvent_parse(message)
+    actualEvent: MouseEvent | None = mouseEventForInjection_build(
+        mouseEvent=mouseEvent,
+        displayManager=displayManager,
+        softwareCursor=softwareCursor,
     )
-    if actual_event is None:
+    if actualEvent is None:
         return
 
     try:
-        injector.mouseEvent_inject(actual_event)
+        injector.mouseEvent_inject(actualEvent)
     except ValueError as exc:
         logger.warning("Failed to inject mouse event: %s", exc)
         return
 
-    if actual_event.event_type == EventType.MOUSE_MOVE and actual_event.position is not None:
-        logger.debug("Cursor at (%s, %s)", actual_event.position.x, actual_event.position.y)
+    if actualEvent.eventType == EventType.MOUSE_MOVE and actualEvent.position is not None:
+        logger.debug("Cursor at (%s, %s)", actualEvent.position.x, actualEvent.position.y)
         return
-    logger.info("Mouse %s: button=%s", actual_event.event_type.value, actual_event.button)
+    logger.info("Mouse %s: button=%s", actualEvent.eventType.value, actualEvent.button)
 
 
 def mouseEventForInjection_build(
-    mouse_event: MouseEvent,
-    display_manager: DisplayBackend,
-    software_cursor: SoftwareCursor | None,
+    mouseEvent: MouseEvent,
+    displayManager: DisplayBackend,
+    softwareCursor: SoftwareCursor | None,
 ) -> MouseEvent | None:
     """Build local injection mouse event from protocol mouse message.
 
     Args:
-        mouse_event:
+        mouseEvent:
             Parsed protocol mouse event.
-        display_manager:
+        displayManager:
             Local display backend.
-        software_cursor:
+        softwareCursor:
             Optional software cursor overlay.
 
     Returns:
         Injection-ready mouse event, or `None` for consume-only signals.
     """
-    if mouse_event.normalized_point is None:
-        return mouse_event
+    if mouseEvent.normalizedPoint is None:
+        return mouseEvent
 
-    norm_point = mouse_event.normalized_point
-    if norm_point.x < 0 or norm_point.y < 0:
-        if software_cursor is not None:
-            software_cursor.hide()
-        display_manager.cursor_hide()
+    normPoint = mouseEvent.normalizedPoint
+    if normPoint.x < 0 or normPoint.y < 0:
+        if softwareCursor is not None:
+            softwareCursor.hide()
+        displayManager.cursor_hide()
         logger.info("Cursor hidden")
         return None
 
-    client_screen = display_manager.screenGeometry_get()
-    pixel_position = client_screen.coordinates_denormalize(norm_point)
-    if software_cursor is not None:
-        software_cursor.show()
-        software_cursor.move(pixel_position.x, pixel_position.y)
-    display_manager.cursor_show()
+    clientScreen = displayManager.screenGeometry_get()
+    pixelPosition = clientScreen.coordinates_denormalize(normPoint)
+    if softwareCursor is not None:
+        softwareCursor.show()
+        softwareCursor.move(pixelPosition.x, pixelPosition.y)
+    displayManager.cursor_show()
     return MouseEvent(
-        event_type=mouse_event.event_type,
-        position=pixel_position,
-        button=mouse_event.button,
+        eventType=mouseEvent.eventType,
+        position=pixelPosition,
+        button=mouseEvent.button,
     )
 
 
@@ -166,14 +166,14 @@ def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
         logger.warning("Received key event but injector not available")
         return
 
-    key_event = MessageParser.keyEvent_parse(message)
-    injector.keyEvent_inject(key_event)
-    if key_event.keysym is not None:
+    keyEvent = MessageParser.keyEvent_parse(message)
+    injector.keyEvent_inject(keyEvent)
+    if keyEvent.keysym is not None:
         logger.info(
             "Key %s: keycode=%s keysym=%#x",
-            key_event.event_type.value,
-            key_event.keycode,
-            key_event.keysym,
+            keyEvent.eventType.value,
+            keyEvent.keycode,
+            keyEvent.keysym,
         )
         return
-    logger.info("Key %s: keycode=%s", key_event.event_type.value, key_event.keycode)
+    logger.info("Key %s: keycode=%s", keyEvent.eventType.value, keyEvent.keycode)

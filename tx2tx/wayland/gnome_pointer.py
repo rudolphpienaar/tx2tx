@@ -45,9 +45,9 @@ class GnomePointerProvider:
         ]
 
         # When tx2tx is started as sudo, query GNOME as the original user.
-        sudo_user = os.environ.get("SUDO_USER")
-        if os.geteuid() == 0 and sudo_user:
-            command = ["sudo", "-u", sudo_user] + command
+        sudoUser = os.environ.get("SUDO_USER")
+        if os.geteuid() == 0 and sudoUser:
+            command = ["sudo", "-u", sudoUser] + command
 
         completed = subprocess.run(
             command,
@@ -77,9 +77,9 @@ class GnomePointerProvider:
         - "(true, \"[x,y,mods]\")"
         """
         # First try to decode bracketed JSON payload.
-        bracket_match = re.search(r"\[[^\]]+\]", output)
-        if bracket_match:
-            values = json.loads(bracket_match.group(0))
+        bracketMatch = re.search(r"\[[^\]]+\]", output)
+        if bracketMatch:
+            values = json.loads(bracketMatch.group(0))
             if isinstance(values, list) and len(values) >= 2:
                 return int(values[0]), int(values[1])
 

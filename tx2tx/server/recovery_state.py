@@ -48,145 +48,145 @@ class LoggerProtocol(Protocol):
 
 
 def state_revertToCenter(
-    display_manager: DisplayBackend,
-    screen_geometry: Screen,
+    displayManager: DisplayBackend,
+    screenGeometry: Screen,
     position: Position,
-    pointer_tracker: PointerTracker,
-    runtime_state: RuntimeStateProtocol,
+    pointerTracker: PointerTracker,
+    runtimeState: RuntimeStateProtocol,
     logger: LoggerProtocol,
 ) -> None:
     """Revert runtime from REMOTE context back to CENTER safely.
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
         position:
             Current pointer position.
-        pointer_tracker:
+        pointerTracker:
             Pointer tracker to reset after revert.
-        runtime_state:
+        runtimeState:
             Mutable runtime-state instance.
         logger:
             Runtime logger.
     """
-    if runtime_state.context == ScreenContext.CENTER:
+    if runtimeState.context == ScreenContext.CENTER:
         return
 
-    logger.warning("[SAFETY] Reverting from %s to CENTER", runtime_state.context.value.upper())
+    logger.warning("[SAFETY] Reverting from %s to CENTER", runtimeState.context.value.upper())
 
-    previous_context: ScreenContext = runtimeStateForCenterRevert_update(runtime_state)
-    entry_position: Position = centerRevertEntryPosition_get(
-        previous_context=previous_context,
-        current_position=position,
-        screen_geometry=screen_geometry,
+    previousContext: ScreenContext = runtimeStateForCenterRevert_update(runtimeState)
+    entryPosition: Position = centerRevertEntryPosition_get(
+        previousContext=previousContext,
+        currentPosition=position,
+        screenGeometry=screenGeometry,
     )
 
     try:
-        displayUngrabForCenterRevert_attempt(display_manager, logger)
-        cursorShowForCenterRevert_apply(display_manager)
-        cursorWarpForCenterRevert_attempt(display_manager, entry_position, logger)
-        pointer_tracker.reset()
+        displayUngrabForCenterRevert_attempt(displayManager, logger)
+        cursorShowForCenterRevert_apply(displayManager)
+        cursorWarpForCenterRevert_attempt(displayManager, entryPosition, logger)
+        pointerTracker.reset()
         logger.info(
-            "[STATE] → CENTER (revert) - Cursor at (%s, %s)", entry_position.x, entry_position.y
+            "[STATE] → CENTER (revert) - Cursor at (%s, %s)", entryPosition.x, entryPosition.y
         )
     except Exception as exc:
         logger.error("Emergency revert failed: %s", exc)
-        localInputUnlock_bestEffort(display_manager)
+        localInputUnlock_bestEffort(displayManager)
 
 
-def runtimeStateForCenterRevert_update(runtime_state: RuntimeStateProtocol) -> ScreenContext:
+def runtimeStateForCenterRevert_update(runtimeState: RuntimeStateProtocol) -> ScreenContext:
     """Update runtime state fields for forced transition into CENTER.
 
     Args:
-        runtime_state:
+        runtimeState:
             Mutable runtime-state instance.
 
     Returns:
         Previous context before switching to CENTER.
     """
-    runtime_state.boundaryCrossed_clear()
-    runtime_state.last_sent_position = None
-    runtime_state.active_remote_client_name = None
+    runtimeState.boundaryCrossed_clear()
+    runtimeState.lastSentPosition = None
+    runtimeState.activeRemoteClientName = None
 
-    previous_context: ScreenContext = runtime_state.context
-    runtime_state.context = ScreenContext.CENTER
-    runtime_state.last_center_switch_time = time.time()
-    return previous_context
+    previousContext: ScreenContext = runtimeState.context
+    runtimeState.context = ScreenContext.CENTER
+    runtimeState.lastCenterSwitchTime = time.time()
+    return previousContext
 
 
 def centerRevertEntryPosition_get(
-    previous_context: ScreenContext,
-    current_position: Position,
-    screen_geometry: Screen,
+    previousContext: ScreenContext,
+    currentPosition: Position,
+    screenGeometry: Screen,
 ) -> Position:
     """Calculate safe CENTER entry position based on previous REMOTE context.
 
     Args:
-        previous_context:
+        previousContext:
             Context prior to revert.
-        current_position:
+        currentPosition:
             Current pointer position.
-        screen_geometry:
+        screenGeometry:
             Local screen geometry.
 
     Returns:
         Entry position located safely inside local display bounds.
     """
-    if previous_context == ScreenContext.WEST:
-        return Position(x=_REVERT_ENTRY_OFFSET_PX, y=current_position.y)
-    if previous_context == ScreenContext.EAST:
-        return Position(x=screen_geometry.width - _REVERT_ENTRY_OFFSET_PX, y=current_position.y)
-    if previous_context == ScreenContext.NORTH:
-        return Position(x=current_position.x, y=_REVERT_ENTRY_OFFSET_PX)
-    return Position(x=current_position.x, y=screen_geometry.height - _REVERT_ENTRY_OFFSET_PX)
+    if previousContext == ScreenContext.WEST:
+        return Position(x=_REVERT_ENTRY_OFFSET_PX, y=currentPosition.y)
+    if previousContext == ScreenContext.EAST:
+        return Position(x=screenGeometry.width - _REVERT_ENTRY_OFFSET_PX, y=currentPosition.y)
+    if previousContext == ScreenContext.NORTH:
+        return Position(x=currentPosition.x, y=_REVERT_ENTRY_OFFSET_PX)
+    return Position(x=currentPosition.x, y=screenGeometry.height - _REVERT_ENTRY_OFFSET_PX)
 
 
 def displayUngrabForCenterRevert_attempt(
-    display_manager: DisplayBackend,
+    displayManager: DisplayBackend,
     logger: LoggerProtocol,
 ) -> None:
     """Attempt keyboard/pointer ungrab sequence before CENTER warp.
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
         logger:
             Runtime logger.
     """
     try:
-        display_manager.keyboard_ungrab()
-        display_manager.pointer_ungrab()
-        display_manager.connection_sync()
+        displayManager.keyboard_ungrab()
+        displayManager.pointer_ungrab()
+        displayManager.connection_sync()
         time.sleep(_UNGRAB_SETTLE_SECONDS)
     except Exception as exc:
         logger.warning("Ungrab failed: %s", exc)
 
 
-def cursorShowForCenterRevert_apply(display_manager: DisplayBackend) -> None:
+def cursorShowForCenterRevert_apply(displayManager: DisplayBackend) -> None:
     """Ensure cursor is visible before final CENTER entry warp.
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
     """
-    display_manager.cursor_show()
-    display_manager.connection_sync()
+    displayManager.cursor_show()
+    displayManager.connection_sync()
     time.sleep(_CURSOR_SHOW_SETTLE_SECONDS)
 
 
 def cursorWarpForCenterRevert_attempt(
-    display_manager: DisplayBackend,
-    entry_position: Position,
+    displayManager: DisplayBackend,
+    entryPosition: Position,
     logger: LoggerProtocol,
 ) -> None:
     """Attempt final cursor warp to post-revert CENTER entry position.
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
-        entry_position:
+        entryPosition:
             Calculated safe CENTER entry position.
         logger:
             Runtime logger.
@@ -194,25 +194,25 @@ def cursorWarpForCenterRevert_attempt(
     try:
         logger.info(
             "[WARP RETURN] Teleporting to entry position (%s, %s)",
-            entry_position.x,
-            entry_position.y,
+            entryPosition.x,
+            entryPosition.y,
         )
-        display_manager.cursorPosition_set(entry_position)
-        display_manager.connection_sync()
+        displayManager.cursorPosition_set(entryPosition)
+        displayManager.connection_sync()
     except Exception as exc:
         logger.error("Warp failed during revert: %s", exc)
 
 
-def localInputUnlock_bestEffort(display_manager: DisplayBackend) -> None:
+def localInputUnlock_bestEffort(displayManager: DisplayBackend) -> None:
     """Best-effort local input unlock fallback for failed revert sequence.
 
     Args:
-        display_manager:
+        displayManager:
             Active display backend.
     """
     try:
-        display_manager.cursor_show()
-        display_manager.keyboard_ungrab()
-        display_manager.pointer_ungrab()
+        displayManager.cursor_show()
+        displayManager.keyboard_ungrab()
+        displayManager.pointer_ungrab()
     except Exception:
         pass
