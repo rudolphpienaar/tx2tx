@@ -387,7 +387,7 @@ def remoteContextEnter_process(
     displayManager.pointer_grab()
     displayManager.cursor_hide()
 
-    pointerTracker.reset()
+    pointerTracker.tracking_reset()
     serverState.lastSentPosition = None
     serverState.lastRemoteSwitchTime = time.time()
     logger.info("[STATE] → %s context", targetContext.value.upper())
@@ -727,7 +727,7 @@ def remoteWarpEnforcement_apply(
     """
     if not settings.REMOTE_WARP_ENFORCEMENT_ENABLED:
         return False
-    if x11native or displayManager.session_isNative_check():
+    if x11native or displayManager.sessionNative_check():
         return False
     if (time.time() - serverState.lastRemoteSwitchTime) >= 0.5:
         return False

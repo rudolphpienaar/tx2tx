@@ -136,7 +136,7 @@ class SoftwareCursor:
         self._visible = True
         logger.info("Software cursor created")
 
-    def move(self, x: int, y: int) -> None:
+    def position_move(self, x: int, y: int) -> None:
         """Move cursor to position
 
         Args:
@@ -159,7 +159,7 @@ class SoftwareCursor:
         self._window.configure(x=winX, y=winY, stack_mode=X.Above)
         # No sync() here for performance, rely on periodic event loop sync
 
-    def show(self) -> None:
+    def cursor_show(self) -> None:
         """Show the cursor
 
         Args:
@@ -173,7 +173,7 @@ class SoftwareCursor:
             self._window.map()
             self._visible = True
 
-    def hide(self) -> None:
+    def cursor_hide(self) -> None:
         """Hide the cursor
 
         Args:
@@ -187,7 +187,7 @@ class SoftwareCursor:
             self._window.unmap()
             self._visible = False
 
-    def destroy(self) -> None:
+    def window_destroy(self) -> None:
         """Destroy the cursor window
 
         Args:

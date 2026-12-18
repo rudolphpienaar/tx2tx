@@ -318,7 +318,7 @@ class WaylandHelperClient:
         """Inject key event via helper."""
         self._request("inject_key", payload)
 
-    def session_isNative_check(self) -> bool:
+    def sessionNative_check(self) -> bool:
         """Return True if helper reports native session.
 
         Args:

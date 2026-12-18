@@ -10,7 +10,7 @@ Usage:
 
     # Initialize once at startup with loaded config
     config = ConfigLoader.config_load()
-    settings.initialize(config)
+    settings.config_set(config)
 
     # Use anywhere in the application
     coord = position.x * settings.COORD_SCALE_FACTOR
@@ -66,7 +66,7 @@ class Settings:
         self._initialized = True
         self._config: Config | None = None
 
-    def initialize(self, config: Config) -> None:
+    def config_set(self, config: Config) -> None:
         """Initialize with loaded configuration
 
         Args:
@@ -181,7 +181,7 @@ class Settings:
             Result value.
         """
         if self._config is None:
-            raise RuntimeError("Settings not initialized. Call settings.initialize(config) first.")
+            raise RuntimeError("Settings not initialized. Call settings.config_set(config) first.")
         return self._config
 
 

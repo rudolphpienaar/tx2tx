@@ -6,7 +6,7 @@ from Xlib import X
 
 from tx2tx.common.types import EventType, KeyEvent, MouseEvent, Position, Screen
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent, InputInjector
-from tx2tx.x11.display import DisplayManager, is_native_x11
+from tx2tx.x11.display import DisplayManager, x11Native_check
 from tx2tx.x11.injector import EventInjector
 
 
@@ -183,7 +183,7 @@ class X11DisplayBackend(DisplayBackend):
         """Show the cursor in X11."""
         self._displayManager.cursor_show()
 
-    def session_isNative_check(self) -> bool:
+    def sessionNative_check(self) -> bool:
         """Return True if the session is native X11.
 
         Args:
@@ -193,7 +193,7 @@ class X11DisplayBackend(DisplayBackend):
             True if session is native.
         """
         """Return True if the session is native X11."""
-        return is_native_x11()
+        return x11Native_check()
 
     def displayManager_get(self) -> DisplayManager:
         """Access underlying DisplayManager (X11-specific).

@@ -87,7 +87,7 @@ def state_revertToCenter(
         displayUngrabForCenterRevert_attempt(displayManager, logger)
         cursorShowForCenterRevert_apply(displayManager)
         cursorWarpForCenterRevert_attempt(displayManager, entryPosition, logger)
-        pointerTracker.reset()
+        pointerTracker.tracking_reset()
         logger.info(
             "[STATE] → CENTER (revert) - Cursor at (%s, %s)", entryPosition.x, entryPosition.y
         )

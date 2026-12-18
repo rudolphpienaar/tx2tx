@@ -24,7 +24,7 @@ class DummyRuntimeState:
     jumpHotkeySwallowKeysyms: set[int] = field(default_factory=set)
     jumpHotkeyPendingTargetContext: ScreenContext | None = None
 
-    def reset(self) -> None:
+    def state_reset(self) -> None:
         """Reset runtime-state fields."""
         self.context = ScreenContext.CENTER
         self.lastCenterSwitchTime = 0.0
@@ -121,7 +121,7 @@ class TestRecoveryState:
         displayManager.pointer_ungrab.assert_called_once()
         displayManager.cursor_show.assert_called_once()
         displayManager.cursorPosition_set.assert_called_once_with(Position(x=3810, y=777))
-        pointerTracker.reset.assert_called_once()
+        pointerTracker.tracking_reset.assert_called_once()
 
     def test_revertNoop_whenAlreadyCenter(self) -> None:
         """CENTER context should bypass revert side effects."""
@@ -142,4 +142,4 @@ class TestRecoveryState:
         displayManager.keyboard_ungrab.assert_not_called()
         displayManager.pointer_ungrab.assert_not_called()
         displayManager.cursorPosition_set.assert_not_called()
-        pointerTracker.reset.assert_not_called()
+        pointerTracker.tracking_reset.assert_not_called()

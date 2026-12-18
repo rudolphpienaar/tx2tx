@@ -18,7 +18,7 @@ class TestRemoteTargetRouting:
         Returns:
             None.
         """
-        serverState.reset()
+        serverState.state_reset()
 
     def test_context_target_overrides_stale_active_target(self) -> None:
         """Context mapping must override stale cached target name.

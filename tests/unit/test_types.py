@@ -68,10 +68,10 @@ class TestScreen:
         assert screen.height == 1080
 
     def test_contains(self):
-        """Test Screen.contains() method"""
+        """Test Screen.position_contains() method"""
         screen = Screen(width=1920, height=1080)
-        assert screen.contains(Position(x=960, y=540)) is True
-        assert screen.contains(Position(x=2000, y=540)) is False
+        assert screen.position_contains(Position(x=960, y=540)) is True
+        assert screen.position_contains(Position(x=2000, y=540)) is False
 
     def test_normalize(self):
         """Test pixel to normalized coordinate conversion"""

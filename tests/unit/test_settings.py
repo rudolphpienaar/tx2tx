@@ -50,7 +50,7 @@ class TestSettingsInitialization:
 
     def test_initialize_with_config(self, reset_settings, sample_config):
         """Test settings can be initialized with config"""
-        settings.initialize(sample_config)
+        settings.config_set(sample_config)
 
         # Should not raise
         config = settings.config
@@ -63,7 +63,7 @@ class TestSettingsInitialization:
 
     def test_initialize_multiple_times(self, reset_settings, sample_config):
         """Test that initialize can be called multiple times"""
-        settings.initialize(sample_config)
+        settings.config_set(sample_config)
         config1 = settings.config
 
         # Create a different config
@@ -76,7 +76,7 @@ class TestSettingsInitialization:
             backend=sample_config.backend,
         )
 
-        settings.initialize(differentConfig)
+        settings.config_set(differentConfig)
         config2 = settings.config
 
         # Should have the new config

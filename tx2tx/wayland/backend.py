@@ -358,7 +358,7 @@ class WaylandDisplayBackend(DisplayBackend):
         """Show cursor via helper."""
         _ = self._helper.cursor_show()
 
-    def session_isNative_check(self) -> bool:
+    def sessionNative_check(self) -> bool:
         """Return True if helper reports native session.
 
         Args:
@@ -368,7 +368,7 @@ class WaylandDisplayBackend(DisplayBackend):
             True if session is native.
         """
         """Return True if helper reports native session."""
-        return self._helper.session_isNative_check()
+        return self._helper.sessionNative_check()
 
     def helper_get(self) -> WaylandHelperClient:
         """Return underlying helper client.

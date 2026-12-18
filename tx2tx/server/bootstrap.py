@@ -44,7 +44,7 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
     except Exception as e:
         print(f"Error loading config: {e}", file=sys.stderr)
         sys.exit(1)
-    settings.initialize(config)
+    settings.config_set(config)
     return config
 
 

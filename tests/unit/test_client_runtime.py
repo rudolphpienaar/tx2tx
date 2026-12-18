@@ -37,15 +37,15 @@ class _FakeSoftwareCursor:
         self.hideCalls: int = 0
         self.moves: list[tuple[int, int]] = []
 
-    def show(self) -> None:
+    def cursor_show(self) -> None:
         """Record show call."""
         self.showCalls += 1
 
-    def hide(self) -> None:
+    def cursor_hide(self) -> None:
         """Record hide call."""
         self.hideCalls += 1
 
-    def move(self, x: int, y: int) -> None:
+    def position_move(self, x: int, y: int) -> None:
         """Record cursor move."""
         self.moves.append((x, y))
 

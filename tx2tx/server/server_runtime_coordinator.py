@@ -181,7 +181,7 @@ def server_run(
             Runtime logger.
     """
     resources: RuntimeResources = runtimeResources_initialize(args, callbacks, logger)
-    runtimeState.reset()
+    runtimeState.state_reset()
     runtimeLoop_run(resources, callbacks, runtimeState, logger)
 
 

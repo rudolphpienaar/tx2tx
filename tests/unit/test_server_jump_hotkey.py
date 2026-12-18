@@ -67,7 +67,7 @@ class TestJumpHotkeyEventsProcess:
         Returns:
             None.
         """
-        serverState.reset()
+        serverState.state_reset()
 
     def test_prefix_then_west_action_on_release(self) -> None:
         """Ctrl+/ then 1 release should resolve WEST and consume keys.

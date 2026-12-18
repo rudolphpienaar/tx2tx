@@ -101,7 +101,7 @@ class Screen:
     width: int
     height: int
 
-    def contains(self, pos: Position) -> bool:
+    def position_contains(self, pos: Position) -> bool:
         """Check if pixel position is within screen bounds
 
         Args:

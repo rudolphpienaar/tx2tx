@@ -144,7 +144,7 @@ class DisplayBackend(Protocol):
         """
         """Show cursor."""
 
-    def session_isNative_check(self) -> bool:
+    def sessionNative_check(self) -> bool:
         """Return True if backend is running on native session.
 
         Args:

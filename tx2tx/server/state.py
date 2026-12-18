@@ -25,7 +25,7 @@ class RuntimeStateProtocol(Protocol):
     jumpHotkeySwallowKeysyms: set[int]
     jumpHotkeyPendingTargetContext: ScreenContext | None
 
-    def reset(self) -> None:
+    def state_reset(self) -> None:
         """Reset runtime state to initial values."""
         ...
 
@@ -106,7 +106,7 @@ class ServerState:
 
         self._initialized = True
 
-    def reset(self) -> None:
+    def state_reset(self) -> None:
         """Reset state to initial values
 
         Args:

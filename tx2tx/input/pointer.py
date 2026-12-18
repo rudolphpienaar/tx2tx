@@ -120,7 +120,7 @@ class PointerTracker:
             return Direction.BOTTOM
         return None
 
-    def reset(self) -> None:
+    def tracking_reset(self) -> None:
         self._positionHistory.clear()
         self._lastPosition = None
         self._edgeContact_reset()

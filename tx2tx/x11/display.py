@@ -107,7 +107,7 @@ def xfixes_show_cursor_native(display: Display, windowId: int) -> bool:
         return False
 
 
-def is_native_x11() -> bool:
+def x11Native_check() -> bool:
     """Detect if running on native X11 vs Wayland/Crostini compositor.
 
     Args:
@@ -590,7 +590,7 @@ class DisplayManager:
 
         display = self.display_get()
         root = display.screen().root
-        nativeX11: bool = self._x11native or is_native_x11()
+        nativeX11: bool = self._x11native or x11Native_check()
 
         if nativeX11 and not self._overlayEnabled:
             hiddenOk: bool = self._cursorHideNative_try(display, root.id, root)

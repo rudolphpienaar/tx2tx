@@ -20,7 +20,7 @@ class TestRemoteContextProcess:
         Returns:
             None.
         """
-        serverState.reset()
+        serverState.state_reset()
 
     def test_keyboardForwarded_whenWarpEnforcementActive(self, monkeypatch) -> None:
         """Key events must still forward when warp enforcement path is active.

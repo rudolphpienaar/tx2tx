@@ -135,7 +135,7 @@ def mouseEventForInjection_build(
     normPoint = mouseEvent.normalizedPoint
     if normPoint.x < 0 or normPoint.y < 0:
         if softwareCursor is not None:
-            softwareCursor.hide()
+            softwareCursor.cursor_hide()
         displayManager.cursor_hide()
         logger.info("Cursor hidden")
         return None
@@ -143,8 +143,8 @@ def mouseEventForInjection_build(
     clientScreen = displayManager.screenGeometry_get()
     pixelPosition = clientScreen.coordinates_denormalize(normPoint)
     if softwareCursor is not None:
-        softwareCursor.show()
-        softwareCursor.move(pixelPosition.x, pixelPosition.y)
+        softwareCursor.cursor_show()
+        softwareCursor.position_move(pixelPosition.x, pixelPosition.y)
     displayManager.cursor_show()
     return MouseEvent(
         eventType=mouseEvent.eventType,
