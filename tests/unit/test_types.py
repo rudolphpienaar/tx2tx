@@ -22,8 +22,8 @@ class TestPosition:
     def test_isWithinBounds(self):
         """Test boundary checking"""
         pos = Position(x=100, y=200)
-        assert pos.isWithinBounds(1920, 1080) is True
-        assert pos.isWithinBounds(50, 50) is False
+        assert pos.bounds_check(1920, 1080) is True
+        assert pos.bounds_check(50, 50) is False
 
 
 class TestNormalizedPoint:
@@ -76,19 +76,19 @@ class TestScreen:
 
         # Center of screen
         pos = Position(x=960, y=540)
-        npt = screen.normalize(pos)
+        npt = screen.coordinates_normalize(pos)
         assert npt.x == 0.5
         assert npt.y == 0.5
 
         # Top-left corner
         pos = Position(x=0, y=0)
-        npt = screen.normalize(pos)
+        npt = screen.coordinates_normalize(pos)
         assert npt.x == 0.0
         assert npt.y == 0.0
 
         # Bottom-right corner
         pos = Position(x=1920, y=1080)
-        npt = screen.normalize(pos)
+        npt = screen.coordinates_normalize(pos)
         assert npt.x == 1.0
         assert npt.y == 1.0
 
@@ -97,12 +97,12 @@ class TestScreen:
         screen = Screen(width=1920, height=1080)
 
         below_zero = Position(x=-10, y=-5)
-        below_zero_npt = screen.normalize(below_zero)
+        below_zero_npt = screen.coordinates_normalize(below_zero)
         assert below_zero_npt.x == 0.0
         assert below_zero_npt.y == 0.0
 
         above_bounds = Position(x=2500, y=1200)
-        above_bounds_npt = screen.normalize(above_bounds)
+        above_bounds_npt = screen.coordinates_normalize(above_bounds)
         assert above_bounds_npt.x == 1.0
         assert above_bounds_npt.y == 1.0
 
@@ -112,19 +112,19 @@ class TestScreen:
 
         # Center
         npt = NormalizedPoint(x=0.5, y=0.5)
-        pos = screen.denormalize(npt)
+        pos = screen.coordinates_denormalize(npt)
         assert pos.x == 960
         assert pos.y == 540
 
         # Top-left
         npt = NormalizedPoint(x=0.0, y=0.0)
-        pos = screen.denormalize(npt)
+        pos = screen.coordinates_denormalize(npt)
         assert pos.x == 0
         assert pos.y == 0
 
         # Bottom-right
         npt = NormalizedPoint(x=1.0, y=1.0)
-        pos = screen.denormalize(npt)
+        pos = screen.coordinates_denormalize(npt)
         assert pos.x == 1920
         assert pos.y == 1080
 
@@ -133,8 +133,8 @@ class TestScreen:
         screen = Screen(width=1920, height=1080)
 
         original = Position(x=640, y=480)
-        normalized = screen.normalize(original)
-        result = screen.denormalize(normalized)
+        normalized = screen.coordinates_normalize(original)
+        result = screen.coordinates_denormalize(normalized)
 
         assert result.x == original.x
         assert result.y == original.y
@@ -148,11 +148,11 @@ class TestScreen:
         server_pos = Position(x=1280, y=720)
 
         # Normalize on server
-        normalized = server_screen.normalize(server_pos)
+        normalized = server_screen.coordinates_normalize(server_pos)
         assert normalized.x == 0.5
         assert normalized.y == 0.5
 
         # Denormalize on client
-        client_pos = client_screen.denormalize(normalized)
+        client_pos = client_screen.coordinates_denormalize(normalized)
         assert client_pos.x == 960  # Center of 1920
         assert client_pos.y == 540  # Center of 1080

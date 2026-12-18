@@ -3,7 +3,7 @@
 import logging
 from enum import Enum
 
-from tx2tx.common.types import Direction, Position, ScreenGeometry, ScreenTransition
+from tx2tx.common.types import Direction, Position, Screen, ScreenTransition
 
 logger = logging.getLogger(__name__)
 
@@ -130,8 +130,8 @@ class ScreenLayout:
     def coordinatesToClient_transform(
         self,
         server_transition: ScreenTransition,
-        server_geometry: ScreenGeometry,
-        client_geometry: ScreenGeometry,
+        server_geometry: Screen,
+        client_geometry: Screen,
     ) -> ScreenTransition:
         """
         Transform server exit coordinates to client entry coordinates
@@ -231,8 +231,8 @@ class ScreenLayout:
     def coordinatesToServer_transform(
         self,
         client_transition: ScreenTransition,
-        client_geometry: ScreenGeometry,
-        server_geometry: ScreenGeometry,
+        client_geometry: Screen,
+        server_geometry: Screen,
     ) -> ScreenTransition:
         """
         Transform client exit coordinates to server re-entry coordinates

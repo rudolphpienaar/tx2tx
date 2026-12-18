@@ -6,7 +6,7 @@ from collections import deque
 from typing import Optional
 
 from tx2tx.common.settings import settings
-from tx2tx.common.types import Direction, Position, ScreenGeometry, ScreenTransition
+from tx2tx.common.types import Direction, Position, Screen, ScreenTransition
 from tx2tx.input.backend import DisplayBackend
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ class PointerTracker:
         return distance / time_delta
 
     def boundary_detect(
-        self, position: Position, geometry: ScreenGeometry
+        self, position: Position, geometry: Screen
     ) -> Optional[ScreenTransition]:
         direction: Direction | None = self.boundaryDirectionFromPosition_get(position, geometry)
         if direction is None:
@@ -111,7 +111,7 @@ class PointerTracker:
 
     @staticmethod
     def boundaryDirectionFromPosition_get(
-        position: Position, geometry: ScreenGeometry
+        position: Position, geometry: Screen
     ) -> Direction | None:
         if position.x <= 0:
             return Direction.LEFT

@@ -9,7 +9,7 @@ from Xlib import display as xdisplay, X
 from Xlib.display import Display
 from Xlib.ext import xtest
 
-from tx2tx.common.types import Position, ScreenGeometry
+from tx2tx.common.types import Position, Screen
 
 logger = logging.getLogger(__name__)
 
@@ -173,8 +173,6 @@ class DisplayManager:
         self._display_name: Optional[str] = display_name
         self._overlay_enabled: bool = overlay_enabled
         self._x11native: bool = x11native
-        self._cursor_confined: bool = False
-        self._original_position: Optional[Position] = None
         self._cursor_hidden: bool = False
         self._blank_cursor: Optional[int] = None
         self._remote_cursor: Optional[int] = None  # Gray X cursor for remote mode
@@ -265,7 +263,7 @@ class DisplayManager:
             raise RuntimeError("Not connected to X11 display")
         return self._display
 
-    def screenGeometry_get(self) -> ScreenGeometry:
+    def screenGeometry_get(self) -> Screen:
         """
         Get screen geometry (dimensions)
         
@@ -280,7 +278,7 @@ class DisplayManager:
         root = screen.root
         geom = root.get_geometry()
 
-        return ScreenGeometry(width=geom.width, height=geom.height)
+        return Screen(width=geom.width, height=geom.height)
 
     def __enter__(self) -> "DisplayManager":
         """
@@ -310,78 +308,6 @@ class DisplayManager:
         """
         """Context manager exit"""
         self.connection_close()
-
-    def cursor_confine(self, position: Position) -> None:
-        """
-        Confine cursor to a 1x1 pixel area at given position
-        
-        
-        
-        This effectively freezes the cursor in place
-        
-        Args:
-            position: position value.
-        
-        Returns:
-            Result value.
-        """
-        if self._cursor_confined:
-            return  # Already confined
-
-        display = self.display_get()
-        screen = display.screen()
-        root = screen.root
-
-        # Store current position for restoration
-        pointer_data = root.query_pointer()
-        self._original_position = Position(x=pointer_data.root_x, y=pointer_data.root_y)
-
-        # Move cursor to confinement position (uses warp_pointer on native X11, XTest on Crostini)
-        self.cursorPosition_set(position)
-
-        # Grab pointer to confine it
-        # This prevents the physical mouse from moving the cursor
-        result = root.grab_pointer(
-            True,  # owner_events
-            X.PointerMotionMask | X.ButtonPressMask | X.ButtonReleaseMask,
-            X.GrabModeAsync,
-            X.GrabModeAsync,
-            root,  # confine_to
-            0,  # cursor
-            X.CurrentTime,
-        )
-
-        if result == 0:  # GrabSuccess
-            self._cursor_confined = True
-            display.sync()
-        else:
-            raise RuntimeError(f"Failed to confine cursor: grab result {result}")
-
-    def cursor_release(self) -> None:
-        """
-        Release cursor confinement and restore original position
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        if not self._cursor_confined:
-            return  # Not confined
-
-        display = self.display_get()
-
-        # Release pointer grab
-        display.ungrab_pointer(X.CurrentTime)
-        display.sync()
-
-        # Restore original cursor position (uses warp_pointer on native X11, XTest on Crostini)
-        if self._original_position:
-            self.cursorPosition_set(self._original_position)
-            self._original_position = None
-
-        self._cursor_confined = False
 
     def cursorPosition_set(self, position: Position) -> None:
         """
@@ -483,59 +409,6 @@ class DisplayManager:
         actual_x = pointer_data.root_x
         actual_y = pointer_data.root_y
         logger.debug(f"[X11] After XTest move: actual position = ({actual_x}, {actual_y})")
-
-    def cursorPosition_setAndVerify(
-        self, position: Position, timeout_ms: int = 100, tolerance: int = 5
-    ) -> bool:
-        """
-        Move cursor to absolute position and verify it actually moved there.
-        
-        
-        
-        This prevents race conditions where we query position before warp takes effect.
-        
-        Args:
-            position: Target position
-            timeout_ms: Maximum time to wait for verification (milliseconds)
-            tolerance: Maximum pixel difference to consider position correct
-        
-        Returns:
-            True if cursor successfully moved to position, False on timeout
-        
-        Raises:
-            RuntimeError: If not connected to display
-        """
-        display = self.display_get()
-        screen = display.screen()
-        root = screen.root
-
-        # Issue warp command (uses warp_pointer on native X11, XTest on Crostini)
-        self.cursorPosition_set(position)
-
-        # Poll position until it matches or timeout
-        start_time = time.time()
-        timeout_sec = timeout_ms / 1000.0
-
-        while (time.time() - start_time) < timeout_sec:
-            # Query actual position
-            pointer_data = root.query_pointer()
-            actual_x = pointer_data.root_x
-            actual_y = pointer_data.root_y
-
-            # Check if position matches within tolerance
-            if abs(actual_x - position.x) <= tolerance and abs(actual_y - position.y) <= tolerance:
-                return True
-
-            # Small delay before next poll (1ms)
-            time.sleep(0.001)
-            display.sync()
-
-        # Timeout - position never matched
-        logger.warning(
-            f"Cursor warp verification failed: target=({position.x},{position.y}), "
-            f"actual=({actual_x},{actual_y}), timeout={timeout_ms}ms"
-        )
-        return False
 
     def _ensure_blank_cursor(self) -> int:
         """
@@ -954,29 +827,3 @@ class DisplayManager:
         display.sync()
         logger.debug("Keyboard ungrabbed")
 
-    def connection_fileno(self) -> int:
-        """
-        Get file descriptor for X11 connection
-        
-        Args:
-            None.
-        
-        Returns:
-            File descriptor for the connection.
-        """
-        return self.display_get().fileno()
-
-    def events_process(self) -> None:
-        """
-        Process all pending X11 events.
-        
-        Args:
-            None.
-        
-        Returns:
-            Result value.
-        """
-        """Process all pending X11 events."""
-        display = self.display_get()
-        while display.pending_events() > 0:
-            display.next_event()

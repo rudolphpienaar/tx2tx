@@ -5,7 +5,7 @@ import time
 from unittest.mock import Mock
 from tx2tx.common.settings import settings
 from tx2tx.common.types import Direction, Position, Screen
-from tx2tx.x11.pointer import PointerTracker
+from tx2tx.input.pointer import PointerTracker
 
 
 class TestPointerTrackerVelocityCalculation:
