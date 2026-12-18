@@ -9,23 +9,20 @@ from typing import cast
 from tx2tx.common.config import Config
 from tx2tx.common.types import EventType, KeyEvent, ScreenContext
 from tx2tx.input.backend import InputEvent
-from tx2tx.server.runtime import (
-    JumpHotkeyRuntimeConfig,
-    jumpHotkeyConfig_parse,
-    jumpHotkeyEvents_process,
-)
-from tx2tx.server.state import serverState
+from tx2tx.server.hotkey import HotkeyScan, jumpHotkeyEvents_process
+from tx2tx.server.keys import JumpHotkeyRuntimeConfig, jumpHotkeyConfig_parse
+from tx2tx.server.state import ServerState
 
 
 class TestJumpHotkeyConfigParse:
-    """Tests for jumpHotkeyConfig_parse."""
+    """Tests for jumpHotkeyConfig_parse.
+
+    Example:
+        pytest tests/unit/test_server_jump_hotkey.py::TestJumpHotkeyConfigParse
+    """
 
     def test_parse_ctrl_slash_sequence(self) -> None:
-        """Parse configured Ctrl+/ sequence with 0/1/2 actions.
-
-        Returns:
-            None.
-        """
+        """Parse configured Ctrl+/ sequence with 0/1/2 actions."""
         config = cast(
             Config,
             SimpleNamespace(
@@ -59,22 +56,22 @@ class TestJumpHotkeyConfigParse:
 
 
 class TestJumpHotkeyEventsProcess:
-    """Tests for jumpHotkeyEvents_process."""
+    """Tests for jumpHotkeyEvents_process.
 
-    def teardown_method(self) -> None:
-        """Reset global server state after each test.
+    Example:
+        pytest tests/unit/test_server_jump_hotkey.py::TestJumpHotkeyEventsProcess
+    """
 
-        Returns:
-            None.
+    def setup_method(self) -> None:
+        """Give each test a fresh server state.
+
+        Example:
+            Called by pytest before every test in the class.
         """
-        serverState.state_reset()
+        self.state: ServerState = ServerState()
 
     def test_prefix_then_west_action_on_release(self) -> None:
-        """Ctrl+/ then 1 release should resolve WEST and consume keys.
-
-        Returns:
-            None.
-        """
+        """Ctrl+/ then 1 release should resolve WEST and consume keys."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -99,21 +96,18 @@ class TestJumpHotkeyEventsProcess:
             KeyEvent(eventType=EventType.KEY_RELEASE, keycode=0, keysym=0x31, state=0x0),
         ]
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=events,
             modifierState=0x4,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext == ScreenContext.WEST
-        assert filteredEvents == []
+        assert scan.action == ScreenContext.WEST
+        assert scan.events == []
 
     def test_non_sequence_key_passthrough(self) -> None:
-        """Unrelated key should pass through unchanged.
-
-        Returns:
-            None.
-        """
+        """Unrelated key should pass through unchanged."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -126,21 +120,18 @@ class TestJumpHotkeyEventsProcess:
         )
         keyEvent = KeyEvent(eventType=EventType.KEY_PRESS, keycode=0, keysym=0x61, state=0x0)
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=[keyEvent],
             modifierState=0x0,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext is None
-        assert filteredEvents == [keyEvent]
+        assert scan.action is None
+        assert scan.events == [keyEvent]
 
     def test_action_press_without_release_does_not_trigger(self) -> None:
-        """Action key press alone should not trigger jump until release.
-
-        Returns:
-            None.
-        """
+        """Action key press alone should not trigger jump until release."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -156,21 +147,18 @@ class TestJumpHotkeyEventsProcess:
             KeyEvent(eventType=EventType.KEY_PRESS, keycode=10, keysym=0x31, state=0x0),
         ]
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=events,
             modifierState=0x4,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext is None
-        assert filteredEvents == []
+        assert scan.action is None
+        assert scan.events == []
 
     def test_ctrl_slash_control_char_prefix_matches(self) -> None:
-        """Ctrl+/ control-char prefix (^_, 0x1f) should arm sequence.
-
-        Returns:
-            None.
-        """
+        """Ctrl+/ control-char prefix (^_, 0x1f) should arm sequence."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -187,21 +175,18 @@ class TestJumpHotkeyEventsProcess:
             KeyEvent(eventType=EventType.KEY_RELEASE, keycode=11, keysym=None, state=0x0),
         ]
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=events,
             modifierState=0x4,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext == ScreenContext.EAST
-        assert filteredEvents == []
+        assert scan.action == ScreenContext.EAST
+        assert scan.events == []
 
     def test_keycode_fallback_matches_when_keysym_missing(self) -> None:
-        """Keycode fallback should resolve action when keysym is missing.
-
-        Returns:
-            None.
-        """
+        """Keycode fallback should resolve action when keysym is missing."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -218,21 +203,18 @@ class TestJumpHotkeyEventsProcess:
             KeyEvent(eventType=EventType.KEY_RELEASE, keycode=10, keysym=None, state=0x0),
         ]
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=events,
             modifierState=0x4,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext == ScreenContext.WEST
-        assert filteredEvents == []
+        assert scan.action == ScreenContext.WEST
+        assert scan.events == []
 
     def test_expired_arm_state_does_not_consume_action_key(self) -> None:
-        """Expired armed state should not consume unrelated action press.
-
-        Returns:
-            None.
-        """
+        """Expired armed state should not consume unrelated action press."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -243,8 +225,8 @@ class TestJumpHotkeyEventsProcess:
             actionKeysymsToContext={0x31: ScreenContext.WEST},
             actionKeycodesToContext={10: ScreenContext.WEST},
         )
-        serverState.jumpHotkeyArmedUntil = time.time() - 1.0
-        serverState.jumpHotkeyPendingTargetContext = ScreenContext.WEST
+        self.state.jumpHotkeyArmedUntil = time.time() - 1.0
+        self.state.jumpHotkeyPendingTargetContext = ScreenContext.WEST
         actionPressEvent = KeyEvent(
             eventType=EventType.KEY_PRESS,
             keycode=10,
@@ -252,21 +234,18 @@ class TestJumpHotkeyEventsProcess:
             state=0x0,
         )
 
-        filteredEvents, targetContext = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=[actionPressEvent],
             modifierState=0x0,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert targetContext is None
-        assert filteredEvents == [actionPressEvent]
+        assert scan.action is None
+        assert scan.events == [actionPressEvent]
 
     def test_prefix_then_keyboard_resync_action_on_release(self) -> None:
-        """Ctrl+/ then k release should resolve keyboard re-sync action.
-
-        Returns:
-            None.
-        """
+        """Ctrl+/ then k release should resolve keyboard re-sync action."""
         config = JumpHotkeyRuntimeConfig(
             enabled=True,
             prefixKeysym=0x2F,
@@ -283,11 +262,12 @@ class TestJumpHotkeyEventsProcess:
             KeyEvent(eventType=EventType.KEY_RELEASE, keycode=45, keysym=0x006B, state=0x0),
         ]
 
-        filteredEvents, action = jumpHotkeyEvents_process(
+        scan: HotkeyScan = jumpHotkeyEvents_process(
             inputEvents=events,
             modifierState=0x4,
             jumpHotkey=config,
+            state=self.state,
         )
 
-        assert action == "keyboard_resync"
-        assert filteredEvents == []
+        assert scan.action == "keyboard_resync"
+        assert scan.events == []

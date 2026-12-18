@@ -32,6 +32,4 @@ The dominant regressions in this codebase historically came from server-side sta
 
 == Current Status
 
-The server runtime has been decomposed into focused modules (`server_runtime_coordinator`, `runtime_loop`, `transition_state`, `jump_hotkey_state`, `recovery_state`, `server_handshake`, `server_cli`, `server_logging`).
-
-The client remains comparatively compact; its architecture is separated now to support independent evolution and testing criteria.
+The server lives in `tx2tx/server` as a session object, a polling loop and a small set of focused modules; see link:architecture-server.adoc[Server Architecture]. The client lives in `tx2tx/client` and is described in link:architecture-client.adoc[Client Architecture].

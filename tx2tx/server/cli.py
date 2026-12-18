@@ -1,7 +1,16 @@
-"""Server CLI argument parser construction.
+"""Command line of the stand-alone server command.
 
-This module owns server-specific argument-parser definition so runtime policy
-code remains focused on execution behavior rather than CLI schema setup.
+Key components:
+    - arguments_parse: parse ``sys.argv`` for the server.
+
+Typical usage:
+    args = arguments_parse()
+    server_run(args)
+
+Dependencies:
+    Standard library ``argparse`` and the tx2tx build label. Every option
+    defaults to ``None`` (or False) so the config file decides unless the
+    command line speaks.
 """
 
 from __future__ import annotations
@@ -10,42 +19,35 @@ import argparse
 
 from tx2tx import BUILD_LABEL
 
-__all__ = [
-    "arguments_parse",
-    "coreArgs_populate",
-    "identityArgs_populate",
-    "parser_create",
-    "waylandArgs_populate",
-]
-
 
 def arguments_parse() -> argparse.Namespace:
-    """Parse server command-line arguments.
+    """Parse the stand-alone server command line from ``sys.argv``.
 
     Returns:
-        Parsed argparse namespace for server startup.
-    """
-    parser: argparse.ArgumentParser = parser_create()
-    return parser.parse_args()
+        The parsed options.
 
+    Raises:
+        SystemExit: On ``--help``, ``--version`` or an invalid command line.
 
-def parser_create() -> argparse.ArgumentParser:
-    """Create fully populated server argument parser.
-
-    Returns:
-        Configured argument parser.
+    Example:
+        >>> args = arguments_parse()  # doctest: +SKIP
     """
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="tx2tx server - captures and broadcasts input events"
     )
     parser.add_argument("--version", action="version", version=f"tx2tx {BUILD_LABEL}")
-    coreArgs_populate(parser)
-    waylandArgs_populate(parser)
-    identityArgs_populate(parser)
-    return parser
+    _coreArgs_populate(parser)
+    _waylandArgs_populate(parser)
+    parser.add_argument(
+        "--name",
+        type=str,
+        default=None,
+        help="Server name for logging and identification (default: from config)",
+    )
+    return parser.parse_args()
 
 
-def coreArgs_populate(parser: argparse.ArgumentParser) -> None:
+def _coreArgs_populate(parser: argparse.ArgumentParser) -> None:
     """Populate backend-agnostic core server arguments.
 
     Args:
@@ -90,7 +92,7 @@ def coreArgs_populate(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def waylandArgs_populate(parser: argparse.ArgumentParser) -> None:
+def _waylandArgs_populate(parser: argparse.ArgumentParser) -> None:
     """Populate Wayland-specific server arguments.
 
     Args:
@@ -131,18 +133,4 @@ def waylandArgs_populate(parser: argparse.ArgumentParser) -> None:
         type=str,
         default=None,
         help="Unix socket path for GNOME truth bridge provider.",
-    )
-
-
-def identityArgs_populate(parser: argparse.ArgumentParser) -> None:
-    """Populate identity and naming arguments.
-
-    Args:
-        parser: Target argument parser.
-    """
-    parser.add_argument(
-        "--name",
-        type=str,
-        default=None,
-        help="Server name for logging and identification (default: from config)",
     )
