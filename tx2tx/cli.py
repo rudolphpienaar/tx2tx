@@ -4,7 +4,7 @@ import argparse
 import sys
 from typing import NoReturn
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 
 
 def arguments_parse() -> argparse.Namespace:
@@ -22,7 +22,7 @@ def arguments_parse() -> argparse.Namespace:
         description="Share mouse/keyboard across networked X11 and Wayland backends",
     )
 
-    parser.add_argument("--version", action="version", version=f"tx2tx {__version__}")
+    parser.add_argument("--version", action="version", version=f"tx2tx {BUILD_LABEL}")
 
     # Mode selection: --server means client mode (connect to server)
     # No --server means run as server

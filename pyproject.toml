@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tx2tx"
-version = "4.0.33"
-description = "X11 KVM for termux-x11: seamless mouse/keyboard sharing between X11 desktops"
+dynamic = ["version"]
+description = "Network keyboard and mouse sharing across X11 and Wayland desktops, including termux-x11"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "tx2tx contributors"}
@@ -19,10 +19,9 @@ classifiers = [
     "Topic :: System :: Hardware",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
 ]
 
 dependencies = [
@@ -33,9 +32,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "mypy>=1.0",
-    "black>=23.0",
-    "ruff>=0.1.0",
+    "ruff>=0.8.0",
     "pytest>=7.0",
+    "types-PyYAML",
 ]
 wayland = [
     "evdev>=1.7.0",
@@ -46,22 +45,64 @@ tx2tx = "tx2tx.cli:main"
 tx2tx-wayland-helper = "tx2tx.wayland.helper_daemon:main"
 
 [project.urls]
-Homepage = "https://github.com/yourusername/tx2tx"
-Repository = "https://github.com/yourusername/tx2tx"
+Homepage = "https://github.com/rudolphpienaar/tx2tx"
+Repository = "https://github.com/rudolphpienaar/tx2tx"
 
 [tool.setuptools.packages.find]
 where = ["."]
 
-[tool.black]
-line-length = 100
-target-version = ["py39"]
+[tool.setuptools.dynamic]
+version = {attr = "tx2tx.__version__"}
 
+# Baseline: python/ruff.toml in https://github.com/rudolphpienaar/style-guides
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
+
+[tool.ruff.lint]
+# The pydoclint (DOC) rules that check Returns, Yields and Raises are still in
+# preview. explicit-preview-rules turns preview on for those codes only.
+preview = true
+explicit-preview-rules = true
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import sorting
+    "UP",   # modern syntax for the target version
+    "B",    # likely bugs
+    "C90",  # cyclomatic complexity
+    "SIM",  # simplifications
+    "ANN",  # type annotations, including ANN401 (no Any)
+    "D",    # docstrings, Google convention below
+    "FA",   # from __future__ import annotations
+    "N",    # pep8-naming, minus the rules the naming section overrides
+    "RUF",  # ruff-specific
+    "DOC201",  # return value not documented under Returns:
+    "DOC202",  # Returns: on a function that returns nothing
+    "DOC402",  # yielded value not documented under Yields:
+    "DOC403",  # Yields: on a function that yields nothing
+    "DOC501",  # raised exception not documented under Raises:
+]
+ignore = [
+    "N802",  # function names: RPN subject_action uses a lowerCamelCase subject
+    "N803",  # argument names are lowerCamelCase
+    "N806",  # local variables are lowerCamelCase
+    "N815",  # class-scope fields are lowerCamelCase
+    "N816",  # module-scope variables are lowerCamelCase
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -70,3 +111,23 @@ check_untyped_defs = true
 strict_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
+
+# Neither library ships type information.
+[[tool.mypy.overrides]]
+module = ["Xlib", "Xlib.*", "evdev", "evdev.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = ["-v", "--strict-markers", "--tb=short", "--color=yes"]
+markers = [
+    "unit: Unit tests for individual modules",
+    "integration: Integration tests requiring multiple components",
+    "x11: Tests requiring X11 display (may not work headless)",
+    "slow: Slow-running tests",
+]
+filterwarnings = ["error", "ignore::DeprecationWarning"]

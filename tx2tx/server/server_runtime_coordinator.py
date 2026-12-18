@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 from tx2tx.common.config import Config
 from tx2tx.common.layout import ClientPosition
 from tx2tx.common.runtime_models import ServerBackendOptions
@@ -260,7 +260,7 @@ def startupConfiguration_log(config: Config, logger: LoggerProtocol) -> None:
         logger:
             Runtime logger.
     """
-    logger.info("tx2tx server v%s", __version__)
+    logger.info("tx2tx server v%s", BUILD_LABEL)
     logger.info("Server name: %s", config.server.name)
     logger.info("Listening on %s:%s", config.server.host, config.server.port)
     logger.info("Edge threshold: %s pixels", config.server.edge_threshold)

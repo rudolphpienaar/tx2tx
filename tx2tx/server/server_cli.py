@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 
 __all__ = [
     "arguments_parse",
@@ -41,7 +41,7 @@ def parser_create() -> argparse.ArgumentParser:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="tx2tx server - captures and broadcasts input events"
     )
-    parser.add_argument("--version", action="version", version=f"tx2tx {__version__}")
+    parser.add_argument("--version", action="version", version=f"tx2tx {BUILD_LABEL}")
     coreArgs_populate(parser)
     waylandArgs_populate(parser)
     identityArgs_populate(parser)

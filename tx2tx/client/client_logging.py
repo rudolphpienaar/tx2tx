@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 
 __all__ = ["logging_setup"]
 
@@ -30,7 +30,7 @@ def logging_setup(level: str, log_format: str, log_file: str | None) -> None:
     if log_file:
         handlers.append(logging.FileHandler(log_file))
 
-    enhanced_format: str = log_format.replace("%(asctime)s", f"%(asctime)s [v{__version__}]")
+    enhanced_format: str = log_format.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")
     logging.basicConfig(
         level=getattr(logging, level.upper()),
         format=enhanced_format,

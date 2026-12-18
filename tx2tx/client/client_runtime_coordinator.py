@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Protocol
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 from tx2tx.client.bootstrap import (
     backendOptions_resolve,
     configWithSettings_load,
@@ -254,7 +254,7 @@ def startupConfiguration_log(
         logger:
             Runtime logger.
     """
-    logger.info("tx2tx client v%s", __version__)
+    logger.info("tx2tx client v%s", BUILD_LABEL)
     if args.name:
         logger.info("Client name: %s", args.name)
     logger.info("Connecting to %s:%s", host, port)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 
 __all__ = ["arguments_parse", "serverAddress_parse"]
 
@@ -25,7 +25,7 @@ def arguments_parse() -> argparse.Namespace:
         description="tx2tx client - receives and injects input events"
     )
 
-    parser.add_argument("--version", action="version", version=f"tx2tx {__version__}")
+    parser.add_argument("--version", action="version", version=f"tx2tx {BUILD_LABEL}")
     parser.add_argument(
         "--config",
         type=str,

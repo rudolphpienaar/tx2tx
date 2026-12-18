@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from tx2tx import __version__
+from tx2tx import BUILD_LABEL
 
 __all__ = [
     "logging_setup",
@@ -52,4 +52,4 @@ def logFormatWithVersion_get(log_format: str) -> str:
     Returns:
         Formatter string with embedded version token.
     """
-    return log_format.replace("%(asctime)s", f"%(asctime)s [v{__version__}]")
+    return log_format.replace("%(asctime)s", f"%(asctime)s [v{BUILD_LABEL}]")
