@@ -1,16 +1,25 @@
-"""Unit tests for client runtime mouse event conversion behavior."""
+"""Unit tests for the client's conversion of protocol mouse events."""
 
 from __future__ import annotations
 
-from tx2tx.client.runtime import mouseEventForInjection_build
+from tx2tx.client.dispatch import mouseEventForInjection_build
 from tx2tx.common.types import EventType, MouseEvent, NormalizedPoint, Screen
 
 
 class _FakeDisplayBackend:
-    """Fake display backend for runtime mouse conversion tests."""
+    """Display backend stand-in that counts cursor show and hide calls.
+
+    Attributes:
+        cursorHideCalls: Number of times the cursor was hidden.
+        cursorShowCalls: Number of times the cursor was shown.
+    """
 
     def __init__(self, screen: Screen) -> None:
-        """Initialize backend state."""
+        """Start with no calls recorded.
+
+        Args:
+            screen: Geometry to report as the local screen.
+        """
         self._screen: Screen = screen
         self.cursorHideCalls: int = 0
         self.cursorShowCalls: int = 0
@@ -29,10 +38,16 @@ class _FakeDisplayBackend:
 
 
 class _FakeSoftwareCursor:
-    """Fake software cursor for runtime mouse conversion tests."""
+    """Software cursor stand-in that records what it is asked to do.
+
+    Attributes:
+        showCalls: Number of times the cursor was shown.
+        hideCalls: Number of times the cursor was hidden.
+        moves: Pixel positions the cursor was moved to, in order.
+    """
 
     def __init__(self) -> None:
-        """Initialize fake cursor state."""
+        """Start with no calls recorded."""
         self.showCalls: int = 0
         self.hideCalls: int = 0
         self.moves: list[tuple[int, int]] = []
@@ -46,12 +61,21 @@ class _FakeSoftwareCursor:
         self.hideCalls += 1
 
     def position_move(self, x: int, y: int) -> None:
-        """Record cursor move."""
+        """Record cursor move.
+
+        Args:
+            x: Horizontal pixel position.
+            y: Vertical pixel position.
+        """
         self.moves.append((x, y))
 
 
 class TestMouseEventForInjectionBuild:
-    """Tests for remote mouse normalization and software cursor behavior."""
+    """Tests for remote mouse normalization and software cursor behavior.
+
+    Example:
+        pytest tests/unit/test_client_runtime.py::TestMouseEventForInjectionBuild
+    """
 
     def test_hide_signal_hides_software_cursor(self) -> None:
         """Negative normalized signal should hide both hardware and software cursor."""

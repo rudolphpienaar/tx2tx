@@ -1,32 +1,57 @@
-"""Client runtime compatibility API.
+"""Client startup sequence and receive/inject loop.
 
-This module preserves legacy import symbols while delegating implementation
-to focused client modules.
+Runs the client from a parsed command line: prepare config, logging, backend
+and display, connect to the server, then receive messages and inject the
+events they carry until the connection is lost for good or the user
+interrupts.
+
+Key components:
+    - ClientRuntimeResources: everything the running client holds.
+    - client_run: start the client and run it to completion.
+    - runtimeResources_initialize: perform every startup step before connecting.
+    - runtimeLoop_run: connect, run the message loop, and always clean up.
+    - messageLoop_run: receive and inject until the connection is lost.
+    - loopStep_process: dispatch the messages that are waiting right now.
+
+Typical usage:
+    from tx2tx.client.cli import arguments_parse
+    from tx2tx.client.runtime import client_run
+
+    client_run(arguments_parse())
+
+Dependencies:
+    The other tx2tx.client modules, tx2tx.common (config, settings, types)
+    and tx2tx.input (backend protocols and factory). ``args`` is the
+    namespace of the tx2tx or stand-alone client command line.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import sys
+import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tx2tx.client.client_cli import arguments_parse as _argumentsParse
-from tx2tx.client.client_cli import serverAddress_parse as _serverAddress_parse
-from tx2tx.client.client_dispatch import keyMessage_handle as _keyMessage_handle
-from tx2tx.client.client_dispatch import (
-    mouseEventForInjection_build as _mouseEventForInjection_build,
+from tx2tx import BUILD_LABEL
+from tx2tx.client.bootstrap import (
+    backendOptions_resolve,
+    configWithSettings_load,
+    displayConnection_establish,
+    loggingWithConfig_setup,
+    serverAddressWithConfig_parse,
+    softwareCursor_create,
 )
-from tx2tx.client.client_dispatch import mouseMessage_handle as _mouseMessage_handle
-from tx2tx.client.client_dispatch import serverMessage_handle as _serverMessage_handle
-from tx2tx.client.client_logging import logging_setup as _loggingSetup
-from tx2tx.client.client_runtime_coordinator import ClientRunCallbacks
-from tx2tx.client.client_runtime_coordinator import client_run as _clientRun
-from tx2tx.client.client_runtime_coordinator import (
-    messageLoopWithComponents_run as _messageLoopWithComponents_run,
-)
+from tx2tx.client.cli import ServerAddress
+from tx2tx.client.dispatch import serverMessage_handle
 from tx2tx.client.network import ClientNetwork
-from tx2tx.common.types import MouseEvent
+from tx2tx.common.config import Config
+from tx2tx.common.runtime_models import ClientBackendOptions
+from tx2tx.common.settings import settings
+from tx2tx.common.types import Screen
 from tx2tx.input.backend import DisplayBackend, InputInjector
+from tx2tx.input.factory import clientBackend_create
 from tx2tx.protocol.message import Message
 
 if TYPE_CHECKING:
@@ -34,178 +59,254 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = [
-    "ClientRunCallbacks",
-    "arguments_parse",
-    "client_run",
-    "keyMessage_handle",
-    "logging_setup",
-    "messageLoop_run",
-    "mouseEventForInjection_build",
-    "mouseMessage_handle",
-    "serverAddress_parse",
-    "serverMessage_handle",
-]
+EXIT_FAILURE: int = 1
 
 
-def arguments_parse() -> argparse.Namespace:
-    """Compatibility wrapper for client CLI argument parsing.
+@dataclass
+class ClientRuntimeResources:
+    """Everything the running client holds, gathered at startup.
 
-    Returns:
-        Parsed client CLI namespace.
+    Attributes:
+        config: Loaded client config.
+        network: TCP transport to the server, not yet connected.
+        eventInjector: Backend that replays input events.
+        displayManager: Connected display backend.
+        softwareCursor: Software cursor overlay, or ``None`` when not in use.
+        reconnectEnabled: Whether a lost connection is retried.
+        clientName: Name announced to the server, or ``None``.
+        host: Server host.
+        port: Server TCP port.
+        screenGeometry: Local screen size in pixels, announced to the server.
+
+    Example:
+        >>> resources = runtimeResources_initialize(args)  # doctest: +SKIP
+        >>> resources.screenGeometry  # doctest: +SKIP
+        Screen(width=1920, height=1080)
     """
-    return _argumentsParse()
 
-
-def serverAddress_parse(server: str) -> tuple[str, int]:
-    """Compatibility wrapper for server-address parsing.
-
-    Args:
-        server:
-            Server endpoint as `host:port`.
-
-    Returns:
-        Tuple of `(host, port)`.
-    """
-    return _serverAddress_parse(server)
-
-
-def logging_setup(level: str, logFormat: str, logFile: str | None) -> None:
-    """Compatibility wrapper for client logging setup.
-
-    Args:
-        level:
-            Log level name.
-        logFormat:
-            Base logging format string.
-        logFile:
-            Optional log-file path.
-    """
-    _loggingSetup(level, logFormat, logFile)
-
-
-def serverMessage_handle(
-    message: Message,
-    injector: InputInjector | None = None,
-    displayManager: DisplayBackend | None = None,
-    softwareCursor: SoftwareCursor | None = None,
-) -> None:
-    """Compatibility wrapper for server message dispatch.
-
-    Args:
-        message:
-            Incoming protocol message.
-        injector:
-            Optional input injector.
-        displayManager:
-            Optional display backend.
-        softwareCursor:
-            Optional software cursor.
-    """
-    _serverMessage_handle(message, injector, displayManager, softwareCursor)
-
-
-def mouseMessage_handle(
-    message: Message,
-    injector: InputInjector | None,
-    displayManager: DisplayBackend | None,
-    softwareCursor: SoftwareCursor | None,
-) -> None:
-    """Compatibility wrapper for mouse message handling.
-
-    Args:
-        message:
-            Incoming protocol message.
-        injector:
-            Optional input injector.
-        displayManager:
-            Optional display backend.
-        softwareCursor:
-            Optional software cursor.
-    """
-    _mouseMessage_handle(message, injector, displayManager, softwareCursor)
-
-
-def mouseEventForInjection_build(
-    mouseEvent: MouseEvent,
-    displayManager: DisplayBackend,
-    softwareCursor: SoftwareCursor | None,
-) -> MouseEvent | None:
-    """Compatibility wrapper for mouse event normalization policy.
-
-    Args:
-        mouseEvent:
-            Incoming protocol mouse event.
-        displayManager:
-            Local display backend.
-        softwareCursor:
-            Optional software cursor.
-
-    Returns:
-        Injection-ready mouse event, or `None`.
-    """
-    return _mouseEventForInjection_build(mouseEvent, displayManager, softwareCursor)
-
-
-def keyMessage_handle(message: Message, injector: InputInjector | None) -> None:
-    """Compatibility wrapper for key message handling.
-
-    Args:
-        message:
-            Incoming protocol message.
-        injector:
-            Optional input injector.
-    """
-    _keyMessage_handle(message, injector)
+    config: Config
+    network: ClientNetwork
+    eventInjector: InputInjector
+    displayManager: DisplayBackend
+    softwareCursor: SoftwareCursor | None
+    reconnectEnabled: bool
+    clientName: str | None
+    host: str
+    port: int
+    screenGeometry: Screen
 
 
 def client_run(args: argparse.Namespace) -> None:
-    """Compatibility wrapper for client runtime execution.
+    """Start the client and run it until the connection ends.
 
     Args:
-        args:
-            Parsed client CLI namespace.
+        args: Parsed tx2tx or stand-alone client command line.
+
+    Example:
+        >>> from tx2tx.client.cli import arguments_parse
+        >>> client_run(arguments_parse())  # doctest: +SKIP
     """
-    callbacks: ClientRunCallbacks = ClientRunCallbacks(
-        serverAddress_parse=serverAddress_parse,
-        logging_setup=logging_setup,
-        serverMessage_handle=serverMessage_handle,
-    )
-    _clientRun(args=args, callbacks=callbacks, logger=logger)
+    resources: ClientRuntimeResources = runtimeResources_initialize(args)
+    runtimeLoop_run(resources)
 
 
-def messageLoop_run(
-    network: ClientNetwork,
-    eventInjector: InputInjector,
-    displayManager: DisplayBackend,
-    softwareCursor: SoftwareCursor | None,
-    reconnectEnabled: bool,
-) -> None:
-    """Compatibility wrapper for legacy message-loop signature.
+def runtimeResources_initialize(args: argparse.Namespace) -> ClientRuntimeResources:
+    """Perform every startup step that comes before connecting to the server.
+
+    Loads the config, sets up logging, resolves the server address and the
+    backend, connects to the display, checks that input can be injected, and
+    creates the software cursor and the (unconnected) network transport. Any
+    step that fails exits the process with status 1.
 
     Args:
-        network:
-            Client network transport.
-        eventInjector:
-            Input injector.
-        displayManager:
-            Display backend.
-        softwareCursor:
-            Optional software cursor.
-        reconnectEnabled:
-            Reconnect policy flag.
+        args: Parsed tx2tx or stand-alone client command line.
+
+    Returns:
+        The resources the message loop needs, with the display connected and
+        the network not yet connected.
+
+    Example:
+        >>> resources = runtimeResources_initialize(args)  # doctest: +SKIP
+        >>> resources.network.connectionStatus_check()  # doctest: +SKIP
+        False
     """
-    callbacks: ClientRunCallbacks = ClientRunCallbacks(
-        serverAddress_parse=serverAddress_parse,
-        logging_setup=logging_setup,
-        serverMessage_handle=serverMessage_handle,
+    config: Config = configWithSettings_load(args)
+    loggingWithConfig_setup(args, config)
+    address: ServerAddress = serverAddressWithConfig_parse(config)
+    _startupConfiguration_log(args, config, address)
+
+    backendOptions: ClientBackendOptions = backendOptions_resolve(args, config)
+    displayManager: DisplayBackend
+    eventInjector: InputInjector
+    displayManager, eventInjector = clientBackend_create(
+        backendName=backendOptions.backendName,
+        displayName=config.client.display,
+        waylandHelper=backendOptions.waylandHelper,
     )
-    _messageLoopWithComponents_run(
+    screenGeometry: Screen = displayConnection_establish(displayManager)
+    _injectionReadiness_validate(eventInjector, displayManager)
+
+    softwareCursor: SoftwareCursor | None = softwareCursor_create(
+        args=args,
+        backendName=backendOptions.backendName,
+        displayManager=displayManager,
+    )
+
+    network: ClientNetwork = ClientNetwork(
+        host=address.host,
+        port=address.port,
+        reconnectEnabled=config.client.reconnect.enabled,
+        reconnectMaxAttempts=config.client.reconnect.maxAttempts,
+        reconnectDelay=config.client.reconnect.delaySeconds,
+    )
+
+    return ClientRuntimeResources(
+        config=config,
         network=network,
         eventInjector=eventInjector,
         displayManager=displayManager,
         softwareCursor=softwareCursor,
-        reconnectEnabled=reconnectEnabled,
-        callbacks=callbacks,
-        logger=logger,
+        reconnectEnabled=config.client.reconnect.enabled,
+        clientName=args.name,
+        host=address.host,
+        port=address.port,
+        screenGeometry=screenGeometry,
     )
+
+
+def _startupConfiguration_log(
+    args: argparse.Namespace, config: Config, address: ServerAddress
+) -> None:
+    """Log the build, the client name, the server and the display in use.
+
+    Args:
+        args: Parsed command line, read for ``name``.
+        config: Loaded config, read for the display name.
+        address: Server the client is about to connect to.
+    """
+    logger.info("tx2tx client v%s", BUILD_LABEL)
+    if args.name:
+        logger.info("Client name: %s", args.name)
+    logger.info("Connecting to %s:%s", address.host, address.port)
+    logger.info("Display: %s", config.client.display or "$DISPLAY")
+
+
+def _injectionReadiness_validate(
+    eventInjector: InputInjector, displayManager: DisplayBackend
+) -> None:
+    """Exit unless the backend can inject input.
+
+    Checked before connecting, so that a client that could only swallow
+    events never announces itself to the server.
+
+    Args:
+        eventInjector: Backend that replays input events.
+        displayManager: Connected display backend, closed before exiting.
+
+    Raises:
+        SystemExit: With status 1 if injection is not available.
+    """
+    if eventInjector.injectionReady_check():
+        logger.info("Input injection ready")
+        return
+
+    logger.error("Input injection not available for selected backend")
+    displayManager.connection_close()
+    sys.exit(EXIT_FAILURE)
+
+
+def runtimeLoop_run(resources: ClientRuntimeResources) -> None:
+    """Connect to the server, run the message loop, and always clean up.
+
+    The network and display connections are closed however the loop ends.
+
+    Args:
+        resources: Resources from ``runtimeResources_initialize``.
+
+    Raises:
+        SystemExit: With status 1 if the server cannot be reached.
+        Exception: Any other error from the loop, after it has been logged.
+
+    Example:
+        >>> runtimeLoop_run(runtimeResources_initialize(args))  # doctest: +SKIP
+    """
+    try:
+        resources.network.connection_establish(
+            screenWidth=resources.screenGeometry.width,
+            screenHeight=resources.screenGeometry.height,
+            clientName=resources.clientName,
+        )
+        logger.info("Client running. Press Ctrl+C to stop.")
+        messageLoop_run(resources)
+    except ConnectionError as exc:
+        logger.error("Failed to connect: %s", exc)
+        sys.exit(EXIT_FAILURE)
+    except Exception as exc:
+        logger.error("Client error: %s", exc, exc_info=True)
+        raise
+    finally:
+        resources.network.connection_close()
+        resources.displayManager.connection_close()
+
+
+def messageLoop_run(resources: ClientRuntimeResources) -> None:
+    """Receive and inject messages until the connection is lost for good.
+
+    Each pass dispatches the messages that are waiting, then sleeps for the
+    settings' check interval. A connection error ends the loop unless
+    reconnecting is enabled and succeeds.
+
+    Args:
+        resources: Resources whose network is connected.
+
+    Example:
+        >>> from unittest.mock import Mock
+        >>> resources = Mock()
+        >>> resources.network.connectionStatus_check.return_value = False
+        >>> messageLoop_run(resources)
+        >>> resources.network.messages_receive.called
+        False
+    """
+    network: ClientNetwork = resources.network
+    while network.connectionStatus_check():
+        try:
+            loopStep_process(resources)
+            time.sleep(settings.RECONNECT_CHECK_INTERVAL)
+        except ConnectionError as exc:
+            logger.error("Connection error: %s", exc)
+            if not resources.reconnectEnabled:
+                break
+            if network.reconnection_attempt():
+                logger.info("Reconnected successfully")
+                continue
+            logger.error("Reconnection failed, exiting")
+            break
+
+
+def loopStep_process(resources: ClientRuntimeResources) -> None:
+    """Dispatch every message that is waiting on the connection right now.
+
+    Args:
+        resources: Resources whose network is connected.
+
+    Raises:
+        ConnectionError: If the connection is lost while receiving.
+
+    Example:
+        >>> from unittest.mock import Mock
+        >>> from tx2tx.protocol.message import MessageBuilder
+        >>> resources = Mock()
+        >>> keepalive = MessageBuilder.keepaliveMessage_create()
+        >>> resources.network.messages_receive.return_value = [keepalive]
+        >>> loopStep_process(resources)
+        >>> resources.eventInjector.keyEvent_inject.called
+        False
+    """
+    messages: list[Message] = resources.network.messages_receive()
+    for message in messages:
+        serverMessage_handle(
+            message,
+            resources.eventInjector,
+            resources.displayManager,
+            resources.softwareCursor,
+        )
