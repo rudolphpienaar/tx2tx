@@ -22,7 +22,7 @@ from that repository and enforce the guide.
 make dev        # create .venv and install tx2tx with the dev dependencies
 make lint       # ruff check, ruff format --check, scripts/style_check.py
 make typecheck  # mypy
-make test       # pytest
+make test       # pytest: unit tests and docstring examples
 ```
 
 All four pass before a change is proposed.
