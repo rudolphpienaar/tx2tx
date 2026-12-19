@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tx2tx"
 dynamic = ["version"]
-description = "Network keyboard and mouse sharing across X11 and Wayland desktops, including termux-x11"
+description = "Network keyboard and mouse sharing across X11, Wayland and macOS desktops, including termux-x11"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -38,6 +38,9 @@ dev = [
 ]
 wayland = [
     "evdev>=1.7.0",
+]
+macos = [
+    "pyobjc-framework-Quartz>=10.0",
 ]
 
 [project.scripts]
@@ -112,9 +115,9 @@ strict_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 
-# Neither library ships type information.
+# None of these libraries ships type information.
 [[tool.mypy.overrides]]
-module = ["Xlib", "Xlib.*", "evdev", "evdev.*"]
+module = ["Xlib", "Xlib.*", "evdev", "evdev.*", "Quartz", "objc"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

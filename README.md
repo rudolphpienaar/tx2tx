@@ -26,6 +26,7 @@ Many software KVM tools break in constrained display stacks or mixed backend set
 
 - `x11`: direct capture and injection with `python-xlib` and XTest.
 - `wayland`: helper-based capture/injection using `evdev` + `uinput`.
+- `macos`: server only. Capture through a Quartz event tap; no injection, so a Mac cannot be a client.
 
 Wayland mode requires helper access to `/dev/input/*` and `/dev/uinput` (typically via `sudo` or udev rules).
 
@@ -54,6 +55,23 @@ Notes:
 - `--wayland-pointer-provider gnome_bridge` is available for GNOME extension-driven compositor-truth telemetry.
 - Use `--name` on clients to match names configured in `config.yml`.
 
+### macOS Server + X11 Clients
+
+```bash
+# macOS server
+pip install -e ".[macos]"
+tx2tx --backend macos --host <server-ip> --port 24800
+
+# X11 client (termux-x11, for example)
+tx2tx --server <server-ip>:24800 --backend x11 --name <client-name>
+```
+
+Notes:
+- The program that runs tx2tx (your terminal) must be allowed under System Settings > Privacy & Security > Accessibility. Without it the server stops at start-up and says so.
+- Command is sent as Super and Option as Alt. Keys are mapped by position for a US ANSI keyboard.
+- The server's screen is the main display; other displays are not part of it.
+- macOS withholds the keyboard from tx2tx while a password field is focused on the Mac.
+
 ### X11 Server + X11 Client
 
 ```bash
@@ -76,6 +94,12 @@ For Wayland support:
 
 ```bash
 pip install -e ".[wayland]"
+```
+
+For a macOS server:
+
+```bash
+pip install -e ".[macos]"
 ```
 
 ## Configuration

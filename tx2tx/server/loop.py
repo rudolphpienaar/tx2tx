@@ -154,10 +154,13 @@ def _centerJumpHotkey_process(session: ServerSession) -> bool:
         True if a sequence completed and its action was applied, in which
         case edge detection is skipped for this tick.
     """
+    # Read even when the hotkey is off: a capturer may queue input while the
+    # desktop has control, and what is left unread would be replayed to the
+    # next client entered.
+    inputEvents, modifierState = session.inputCapturer.inputEvents_read()
     if not session.jumpHotkey.enabled:
         return False
 
-    inputEvents, modifierState = session.inputCapturer.inputEvents_read()
     scan: HotkeyScan = jumpHotkeyEvents_process(
         inputEvents=inputEvents,
         modifierState=modifierState,

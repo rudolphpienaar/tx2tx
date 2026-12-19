@@ -284,7 +284,8 @@ class BackendConfig:
     """Which input backend to use, and its settings, from ``backend``.
 
     Attributes:
-        name: Backend name: ``"x11"`` or ``"wayland"``.
+        name: Backend name: ``"x11"``, ``"wayland"`` or, for a server,
+            ``"macos"``.
         wayland: Settings used when the backend is Wayland.
 
     Example:
