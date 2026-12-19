@@ -27,6 +27,8 @@ classifiers = [
 dependencies = [
     "python-xlib>=0.33",
     "pyyaml>=6.0",
+    # The macOS server backend; installed only on a Mac.
+    "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]
@@ -38,9 +40,6 @@ dev = [
 ]
 wayland = [
     "evdev>=1.7.0",
-]
-macos = [
-    "pyobjc-framework-Quartz>=10.0",
 ]
 
 [project.scripts]

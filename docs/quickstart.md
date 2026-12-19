@@ -25,9 +25,8 @@ See `docs/limitations.adoc` for the full list.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e .              # X11 server or client
+pip install -e .              # X11 server or client; on a Mac, the macOS server
 pip install -e ".[wayland]"   # Wayland backend
-pip install -e ".[macos]"     # macOS server
 ```
 
 ## Run

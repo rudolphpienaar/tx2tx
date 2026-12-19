@@ -63,12 +63,14 @@ def loopTick_process(session: ServerSession) -> None:
     if not _disconnectPolicy_apply(session):
         return
 
-    if session.network.clients_count() <= 0:
-        _pollInterval_sleep(session)
-        return
-
     if session.state.context != ScreenContext.CENTER:
+        # Runs even with no client connected: this is what notices that the
+        # client in control has gone and gives the desktop its input back.
         remoteContext_process(session)
+    elif session.network.clients_count() <= 0:
+        # Nobody to hand control to. Discard what the capturer queued, so it
+        # is not replayed to the first client that connects.
+        session.inputCapturer.inputEvents_read()
     else:
         position: Position = session.pointerTracker.position_query()
         velocity: float = session.pointerTracker.velocity_calculate()

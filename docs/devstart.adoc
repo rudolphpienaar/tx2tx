@@ -32,14 +32,7 @@ For Wayland development:
 pip install -e ".[wayland]"
 ----
 
-For macOS development (installs pyobjc's Quartz bindings):
-
-[source,bash]
-----
-pip install -e ".[macos]"
-----
-
-The event tap needs the Accessibility permission for the program that runs it; the unit tests fake Quartz and need no permission.
+On a Mac the plain install already includes pyobjc's Quartz bindings, which the macOS backend needs. The event tap needs the Accessibility permission for the program that runs it; the unit tests fake Quartz and need no permission.
 
 For GNOME truth-bridge development, review:
 

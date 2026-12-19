@@ -507,7 +507,16 @@ def remoteContext_process(session: ServerSession) -> None:
     """
     state: ServerState = session.state
     targetClientName: str | None = remoteTargetClientName_get(session.contextToClient, state)
-    if targetClientName is None or state.remotePoint is None or state.remoteScreen is None:
+    targetConnected: bool = (
+        targetClientName is not None
+        and session.network.clientByName_get(targetClientName) is not None
+    )
+    if (
+        targetClientName is None
+        or not targetConnected
+        or state.remotePoint is None
+        or state.remoteScreen is None
+    ):
         # Drain the capturer so stale events are not replayed after the revert.
         session.inputCapturer.inputEvents_read()
         logger.error("Active context %s has no connected client, reverting", state.context.value)

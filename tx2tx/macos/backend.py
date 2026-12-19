@@ -158,28 +158,24 @@ class MacDisplayBackend(DisplayBackend):
         return Position(x=int(location.x), y=int(location.y))
 
     def pointerDelta_read(self, anchor: Position) -> PointerDelta:
-        """Read pointer movement away from an anchor and warp back to it.
+        """Read how far the mouse moved since the last reading.
 
-        Withholding motion events in the tap keeps them from applications
-        but does not stop the window server moving the pointer, so movement
-        is measured as the distance from ``anchor``, as on X11, and the
-        pointer is then returned there.
+        While the pointer is grabbed the tap withholds motion events, and a
+        withheld motion event does not move the cursor: it stays where it
+        was parked and its position says nothing. The movement is taken from
+        the events themselves, which carry it as deltas.
 
         Args:
-            anchor: Where the hidden pointer is parked, in points.
+            anchor: Where the hidden pointer is parked; not needed here.
 
         Returns:
-            Distance of the pointer from ``anchor``, in points.
+            Mouse movement since the previous call, in points.
 
         Example:
             >>> backend.pointerDelta_read(Position(x=864, y=558))  # doctest: +SKIP
             PointerDelta(dx=4, dy=-2)
         """
-        position: Position = self.pointerPosition_get()
-        delta: PointerDelta = PointerDelta(dx=position.x - anchor.x, dy=position.y - anchor.y)
-        if delta.dx != 0 or delta.dy != 0:
-            self.cursorPosition_set(anchor)
-        return delta
+        return self._eventTap.pointerDelta_take()
 
     def cursorPosition_set(self, position: Position) -> None:
         """Move the pointer to an absolute position.

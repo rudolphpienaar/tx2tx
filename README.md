@@ -31,10 +31,11 @@ Notes on each:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e .              # X11 server or client
+pip install -e .              # X11 server or client; on a Mac, the macOS server
 pip install -e ".[wayland]"   # adds evdev, for the Wayland backend
-pip install -e ".[macos]"     # adds pyobjc Quartz, for a macOS server
 ```
+
+On a Mac the plain install also brings in pyobjc's Quartz bindings, which the macOS backend needs.
 
 ## Quick Start
 
@@ -78,7 +79,7 @@ tx2tx --server <server-ip>:24800 --name <client-name>   # client
 - **Go to a client:** hold the pointer against the edge the client sits beyond. It must stay there briefly, so brushing the edge does nothing.
 - **Come back:** push the pointer back through the edge of the client's screen that faces the server. A short, deliberate push is needed; the other three edges are walls.
 - **Jump without the mouse:** `Ctrl+/` then `1` (west), `2` (east) or `0` (back to the server).
-- **If anything sticks:** the panic key, `F12` by default, returns control to the server at once. Stopping the server always releases the keyboard and mouse.
+- **If anything sticks:** the panic key, `F12` by default, returns control to the server at once. On an Apple keyboard the top row sends media keys unless Fn is held, so press `Fn+F12`, or set `server.panic_key` to another key. Stopping the server always releases the keyboard and mouse, and so does the client disconnecting.
 
 While a client has control, the server's own pointer is hidden and held at the centre of its screen.
 

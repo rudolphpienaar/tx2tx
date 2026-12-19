@@ -130,3 +130,49 @@ class TestServerLoop:
         finally:
             client.close()
             session.network.server_stop()
+
+    def test_onlyClientLeaving_returnsControl(self) -> None:
+        """When the client in control disconnects and none is left, control returns."""
+        display = Mock()
+        display.pointerPosition_get.return_value = Position(x=900, y=500)
+        session: ServerSession = _session_create(display)
+        session.network.server_start()
+        serverSocket = session.network.serverSocket
+        assert serverSocket is not None
+        client = socket.create_connection(serverSocket.getsockname())
+        try:
+            hello = MessageBuilder.helloMessage_create(
+                screenWidth=1280, screenHeight=800, clientName="Tablet"
+            )
+            client.sendall((hello.json_serialize() + "\n").encode())
+            for _ in range(MAX_TICKS):
+                loopTick_process(session)
+                if session.network.clientByName_get("tablet") is not None:
+                    break
+            display.pointerDelta_read.return_value = PointerDelta(dx=0, dy=0)
+            display.pointerPosition_get.return_value = Position(x=0, y=540)
+            _ticks_run(session, ScreenContext.WEST)
+
+            client.close()
+            _ticks_run(session, ScreenContext.CENTER)
+
+            assert session.network.clients_count() == 0
+            display.keyboard_ungrab.assert_called()
+            display.pointer_ungrab.assert_called()
+            display.cursor_show.assert_called()
+        finally:
+            client.close()
+            session.network.server_stop()
+
+    def test_inputQueuedWithNoClient_isDiscarded(self) -> None:
+        """With no client connected the capturer is still drained every tick."""
+        display = Mock()
+        session: ServerSession = _session_create(display)
+        session.network.server_start()
+        try:
+            loopTick_process(session)
+            capturer = cast(Mock, session.inputCapturer)
+            capturer.inputEvents_read.assert_called_once()
+            assert session.state.context == ScreenContext.CENTER
+        finally:
+            session.network.server_stop()
