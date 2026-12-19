@@ -210,6 +210,9 @@ class TestEventTap:
         result = tap._tapCallback_handle(None, quartz.kCGEventTapDisabledByTimeout, event, None)
         assert result is event
         assert enabled == [True]
+        tap._stopping = True
+        tap._tapCallback_handle(None, quartz.kCGEventTapDisabledByUserInput, event, None)
+        assert enabled == [True]
 
     def test_unhandledEventTypePassesThrough(self) -> None:
         """An event type outside the mask is let through untouched."""

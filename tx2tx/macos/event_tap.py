@@ -166,6 +166,7 @@ class EventTap:
         self._thread: threading.Thread | None = None
         self._started: threading.Event = threading.Event()
         self._tapCreated: bool = False
+        self._stopping: bool = False
         self._machPort: object | None = None
         self._runLoop: object | None = None
 
@@ -184,6 +185,7 @@ class EventTap:
             raise RuntimeError("Event tap is already running")
         self._started.clear()
         self._tapCreated = False
+        self._stopping = False
         thread: threading.Thread = threading.Thread(
             target=self._tapThread_run, name=_TAP_THREAD_NAME, daemon=True
         )
@@ -213,6 +215,9 @@ class EventTap:
         thread: threading.Thread | None = self._thread
         if thread is None:
             return
+        # Disabling the tap is reported to the callback like a system
+        # disable; the flag keeps the callback from enabling it again.
+        self._stopping = True
         Quartz.CGEventTapEnable(self._machPort, False)
         Quartz.CFRunLoopStop(self._runLoop)
         thread.join(TAP_STOP_TIMEOUT_SECONDS)
@@ -318,6 +323,8 @@ class EventTap:
             The event, to let it through, or None to withhold it.
         """
         if eventType in _TAP_DISABLED_TYPES:
+            if self._stopping:
+                return event
             logger.warning("Event tap was disabled by the system; enabling it again")
             Quartz.CGEventTapEnable(self._machPort, True)
             return event
