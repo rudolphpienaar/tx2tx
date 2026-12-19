@@ -31,10 +31,11 @@ Notes on each:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e .              # X11 server or client
+pip install -e .              # X11 server or client; on a Mac, the macOS server
 pip install -e ".[wayland]"   # adds evdev, for the Wayland backend
-pip install -e ".[macos]"     # adds pyobjc Quartz, for a macOS server
 ```
+
+On a Mac the plain install also brings in pyobjc's Quartz bindings, which the macOS backend needs.
 
 ## Quick Start
 

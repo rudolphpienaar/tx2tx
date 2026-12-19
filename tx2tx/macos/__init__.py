@@ -20,7 +20,7 @@ Typical usage:
     backend.connection_establish()
 
 Dependencies:
-    pyobjc-framework-Quartz (the ``macos`` extra), and the Accessibility
+    pyobjc-framework-Quartz, which is installed with tx2tx on a Mac, and the Accessibility
     permission for the program that runs tx2tx; see ``event_tap``.
 """
 
