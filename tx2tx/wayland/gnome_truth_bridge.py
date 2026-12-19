@@ -19,9 +19,11 @@ Typical usage:
 
 Dependencies:
     Standard library only. Each frame is a JSON object with ``x`` and ``y``
-    (pixels) and, optionally, ``ts`` (seconds since the Unix epoch, as
-    ``time.time()`` reports it on this machine); a frame without ``ts`` is
-    stamped with its arrival time.
+    (pixels) and, optionally, ``ts``: seconds on the system's monotonic clock,
+    which is what GLib's ``get_monotonic_time`` in the extension and
+    ``time.monotonic()`` here both read. The bridge is a Unix socket, so both
+    ends share that clock. A frame without ``ts`` is stamped with its arrival
+    time.
 """
 
 from __future__ import annotations
@@ -52,8 +54,8 @@ class _PointerSample:
     Attributes:
         x: Pointer x in compositor pixels.
         y: Pointer y in compositor pixels.
-        timestampSeconds: When the bridge took the sample, in seconds since
-            the Unix epoch; the arrival time if the frame carried none.
+        timestampSeconds: When the bridge took the sample, in seconds on the
+            monotonic clock; the arrival time if the frame carried none.
     """
 
     x: int
@@ -139,7 +141,7 @@ class GnomeTruthBridgePointerProvider:
         self._framesAvailable_consume()
         if self._latestSample is None:
             raise RuntimeError("GNOME truth bridge has no pointer sample yet")
-        sampleAge: float = time.time() - self._latestSample.timestampSeconds
+        sampleAge: float = time.monotonic() - self._latestSample.timestampSeconds
         if sampleAge > self._staleAfterSeconds:
             raise RuntimeError(
                 "GNOME truth bridge sample stale: "
@@ -282,5 +284,5 @@ class GnomeTruthBridgePointerProvider:
             raise RuntimeError(f"GNOME truth bridge frame missing coordinates: {frameJson}")
         xValue: int = int(payload["x"])
         yValue: int = int(payload["y"])
-        timestampValue: float = float(payload.get("ts", time.time()))
+        timestampValue: float = float(payload.get("ts", time.monotonic()))
         return _PointerSample(x=xValue, y=yValue, timestampSeconds=timestampValue)

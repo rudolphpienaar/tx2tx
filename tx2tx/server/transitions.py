@@ -2,10 +2,12 @@
 
 In ``CENTER`` the pointer is watched for a confirmed crossing of a screen
 edge. Crossing one enters the remote context on that side: the local pointer
-is parked and hidden, keyboard and pointer are grabbed, and from then on
-pointer positions and captured events go to that side's client. Reaching the
-opposite edge, the panic key, the jump hotkey or any failure to deliver
-brings control back to the local desktop.
+is parked at the centre of the screen and hidden, keyboard and pointer are
+grabbed, and a virtual pointer is placed on the client's screen. From then on
+the motion of the local mouse moves that virtual pointer, in the client's own
+pixels, and captured events go to the client. Pushing the virtual pointer
+past the edge that faces the server, the panic key, the jump hotkey or any
+failure to deliver brings control back to the local desktop.
 
 Key components:
     - centerContext_process: one tick of work in ``CENTER``.
@@ -19,13 +21,13 @@ Typical usage:
     if session.state.context == ScreenContext.CENTER:
         centerContext_process(session, position, velocity)
     else:
-        remoteContext_process(session, position, velocity)
+        remoteContext_process(session)
 
 Dependencies:
     ``tx2tx.common``, ``tx2tx.input``, ``tx2tx.protocol`` and the server's
     ``hotkey``, ``keys``, ``placement``, ``session`` and ``state`` modules.
-    Positions are pixels on the server's screen; the wire carries them
-    normalized to 0.0-1.0 of that screen.
+    The virtual pointer is in the client's pixels; the wire carries it as
+    fractions of the client's screen.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from tx2tx.common.types import (
     KeyEvent,
     MouseEvent,
     NormalizedPoint,
+    PointerDelta,
     Position,
     Screen,
     ScreenContext,
@@ -55,9 +58,15 @@ from tx2tx.server.hotkey import (
 from tx2tx.server.keys import panicKey_check
 from tx2tx.server.network import ClientConnection
 from tx2tx.server.placement import (
+    REMOTE_RETURN_GUARD_SECONDS,
+    RETURN_PUSH_PX,
+    RemotePoint,
+    RemoteStep,
     contextFromDirection_get,
     parkingPosition_get,
-    returnTriggered_check,
+    remoteEntryPoint_get,
+    remotePoint_normalize,
+    remotePoint_step,
     revertEntryPosition_get,
 )
 from tx2tx.server.session import ServerSession
@@ -115,7 +124,7 @@ def remoteContext_enter(
     session: ServerSession,
     targetContext: ScreenContext,
     position: Position,
-    centerParking: bool = False,
+    centerEntry: bool = False,
 ) -> bool:
     """Hand keyboard and mouse to the client configured for one side.
 
@@ -123,9 +132,11 @@ def remoteContext_enter(
         session: Running server.
         targetContext: Context to enter. ``CENTER`` is accepted and does
             nothing.
-        position: Pointer position at the moment of the transition.
-        centerParking: Park the local pointer at the centre of the screen
-            instead of beside the opposite edge; used for hotkey jumps.
+        position: Local pointer position at the moment of the transition;
+            it decides where along the client's facing edge the virtual
+            pointer appears.
+        centerEntry: Start the virtual pointer at the centre of the client's
+            screen instead; used for hotkey jumps.
 
     Returns:
         True if the context was entered (or was ``CENTER``); False if no
@@ -146,41 +157,54 @@ def remoteContext_enter(
     if targetContext == ScreenContext.CENTER:
         return True
 
-    targetClientName: str | None = _transitionTarget_resolve(session, targetContext)
-    if targetClientName is None:
+    targetClient: ClientConnection | None = _transitionTarget_resolve(session, targetContext)
+    if targetClient is None or targetClient.name is None:
         return False
 
-    parkingPosition: Position = parkingPosition_get(
+    clientScreen: Screen = _clientScreen_resolve(session, targetClient)
+    entryPoint: RemotePoint = remoteEntryPoint_get(
         targetContext=targetContext,
         position=position,
-        screenGeometry=session.screenGeometry,
-        centerParking=centerParking,
+        serverScreen=session.screenGeometry,
+        clientScreen=clientScreen,
+        centerEntry=centerEntry,
     )
+    parkingPosition: Position = parkingPosition_get(session.screenGeometry)
 
     state: ServerState = session.state
     state.context = targetContext
-    state.activeRemoteClientName = targetClientName
+    state.activeRemoteClientName = targetClient.name
+    state.remoteScreen = clientScreen
+    state.remotePoint = entryPoint
+    state.returnPush = 0
     logger.debug("[CONTEXT] Changed to %s", targetContext.value.upper())
     logger.info(
-        "[WARP] Parking cursor at (%s, %s) for %s",
-        parkingPosition.x,
-        parkingPosition.y,
-        targetContext.value,
+        "[ENTER] %s at (%s, %s) on %sx%s",
+        targetClient.name,
+        entryPoint.x,
+        entryPoint.y,
+        clientScreen.width,
+        clientScreen.height,
     )
 
-    session.displayManager.cursorPosition_set(parkingPosition)
-    session.displayManager.keyboard_grab()
-    session.displayManager.pointer_grab()
-    session.displayManager.cursor_hide()
+    displayManager: DisplayBackend = session.displayManager
+    displayManager.cursorPosition_set(parkingPosition)
+    displayManager.keyboard_grab()
+    displayManager.pointer_grab()
+    displayManager.cursor_hide()
+    # Discard motion from before the grab so it does not move the client.
+    displayManager.pointerDelta_read(parkingPosition)
 
     session.pointerTracker.tracking_reset()
-    state.lastSentPosition = None
     state.lastRemoteSwitchTime = time.time()
+    _remotePoint_send(session, targetClient.name, entryPoint)
     logger.info("[STATE] → %s context", targetContext.value.upper())
     return True
 
 
-def _transitionTarget_resolve(session: ServerSession, targetContext: ScreenContext) -> str | None:
+def _transitionTarget_resolve(
+    session: ServerSession, targetContext: ScreenContext
+) -> ClientConnection | None:
     """Find the connected client configured for a context.
 
     Args:
@@ -188,7 +212,7 @@ def _transitionTarget_resolve(session: ServerSession, targetContext: ScreenConte
         targetContext: Remote context about to be entered.
 
     Returns:
-        The client's name, or None (after logging why) if no client is
+        The client's connection, or None (after logging why) if no client is
         configured for the context or that client is not connected.
     """
     targetClientName: str | None = session.contextToClient.get(targetContext)
@@ -204,10 +228,27 @@ def _transitionTarget_resolve(session: ServerSession, targetContext: ScreenConte
             [client.name for client in session.network.clients],
         )
         return None
-    return targetClientName
+    return targetClient
 
 
-def centerContext_revert(session: ServerSession, position: Position) -> None:
+def _clientScreen_resolve(session: ServerSession, client: ClientConnection) -> Screen:
+    """Find the size of a client's screen.
+
+    Args:
+        session: Running server.
+        client: Connection whose hello may have reported a screen size.
+
+    Returns:
+        The client's reported screen size; if it reported none, the server's
+        own size, which keeps the pointer usable though not pixel-exact.
+    """
+    if client.screenWidth and client.screenHeight:
+        return Screen(width=client.screenWidth, height=client.screenHeight)
+    logger.warning("Client %s reported no screen size; assuming the server's", client.name)
+    return session.screenGeometry
+
+
+def centerContext_revert(session: ServerSession) -> None:
     """Take keyboard and mouse back to the local desktop.
 
     This is the one way back to ``CENTER``, used for ordinary returns and for
@@ -215,16 +256,16 @@ def centerContext_revert(session: ServerSession, position: Position) -> None:
     cannot leave the server believing a client still has control; each
     display step is then attempted and its failure logged, never raised.
 
+    The local pointer reappears beside the edge it left through, at the
+    height (or width) proportional to where the virtual pointer was.
+
     Args:
         session: Running server. Does nothing if already in ``CENTER``.
-        position: Pointer position at the moment of the return; the pointer
-            reappears beside the edge it left through, at this position's
-            other coordinate.
 
     Example:
         >>> from unittest.mock import Mock
         >>> session = Mock(state=ServerState())
-        >>> centerContext_revert(session, Position(x=5, y=5))
+        >>> centerContext_revert(session)
         >>> session.displayManager.keyboard_ungrab.called
         False
     """
@@ -235,15 +276,19 @@ def centerContext_revert(session: ServerSession, position: Position) -> None:
     logger.warning("[SAFETY] Reverting from %s to CENTER", state.context.value.upper())
 
     previousContext: ScreenContext = state.context
-    state.lastSentPosition = None
-    state.activeRemoteClientName = None
+    clientScreen: Screen = state.remoteScreen or session.screenGeometry
+    lastPoint: RemotePoint = state.remotePoint or RemotePoint(
+        x=clientScreen.width // 2, y=clientScreen.height // 2
+    )
+    state.remote_clear()
     state.context = ScreenContext.CENTER
     state.lastCenterSwitchTime = time.time()
 
     entryPosition: Position = revertEntryPosition_get(
         previousContext=previousContext,
-        currentPosition=position,
-        screenGeometry=session.screenGeometry,
+        point=lastPoint,
+        clientScreen=clientScreen,
+        serverScreen=session.screenGeometry,
     )
 
     displayManager: DisplayBackend = session.displayManager
@@ -311,17 +356,12 @@ def _localInput_unlock(displayManager: DisplayBackend) -> None:
         logger.debug("Best-effort input unlock failed: %s", error)
 
 
-def jumpHotkeyAction_apply(
-    session: ServerSession,
-    action: JumpHotkeyAction,
-    position: Position,
-) -> bool:
+def jumpHotkeyAction_apply(session: ServerSession, action: JumpHotkeyAction) -> bool:
     """Carry out what a completed jump-hotkey sequence asked for.
 
     Args:
         session: Running server.
         action: A context to jump to, or the keyboard-resync request.
-        position: Pointer position sampled this tick.
 
     Returns:
         True if the action was carried out or needed nothing; False if the
@@ -334,7 +374,7 @@ def jumpHotkeyAction_apply(
     Example:
         >>> from unittest.mock import Mock
         >>> session = Mock(state=ServerState())
-        >>> jumpHotkeyAction_apply(session, "keyboard_resync", Position(x=0, y=0))
+        >>> jumpHotkeyAction_apply(session, "keyboard_resync")
         True
         >>> session.displayManager.keyboard_grab.call_count
         1
@@ -350,7 +390,7 @@ def jumpHotkeyAction_apply(
     if targetContext == ScreenContext.CENTER:
         if state.context != ScreenContext.CENTER:
             logger.info("[HOTKEY] Jumping to CENTER")
-            centerContext_revert(session, position)
+            centerContext_revert(session)
         return True
 
     if state.context not in (ScreenContext.CENTER, targetContext):
@@ -359,14 +399,18 @@ def jumpHotkeyAction_apply(
             state.context.value.upper(),
             targetContext.value.upper(),
         )
-        centerContext_revert(session, position)
-        position = session.pointerTracker.position_query()
+        centerContext_revert(session)
 
     if state.context == targetContext:
         return True
 
     logger.info("[HOTKEY] Jumping to %s", targetContext.value.upper())
-    return remoteContext_enter(session, targetContext, position, centerParking=True)
+    return remoteContext_enter(
+        session,
+        targetContext,
+        parkingPosition_get(session.screenGeometry),
+        centerEntry=True,
+    )
 
 
 def centerContext_process(session: ServerSession, position: Position, velocity: float) -> None:
@@ -435,77 +479,78 @@ def _edgeTransition_attempt(
         logger.error("Transition failed: %s", error, exc_info=True)
         _localInput_unlock(session.displayManager)
         session.state.context = ScreenContext.CENTER
-        session.state.activeRemoteClientName = None
+        session.state.remote_clear()
         session.state.lastCenterSwitchTime = time.time()
         logger.warning("Reverted to CENTER after failed transition")
 
 
-def remoteContext_process(session: ServerSession, position: Position, velocity: float) -> None:
+def remoteContext_process(session: ServerSession) -> None:
     """Do one tick of work while a client has control.
 
-    In order: make sure the context still has a client, return to the local
-    desktop if the pointer reached the return boundary, send the pointer
-    position if it moved, then forward captured keyboard and button events.
+    In order: make sure the context still has a client, move the virtual
+    pointer by the local mouse's motion, return to the local desktop if it
+    has been pushed far enough past the edge facing the server, send the
+    pointer if it moved, then forward captured keyboard and button events.
     Any step that gives control back ends the tick.
 
     Args:
         session: Running server.
-        position: Local (hidden) pointer position sampled this tick.
-        velocity: Pointer speed, in pixels per second.
 
     Example:
         >>> from unittest.mock import Mock
         >>> session = Mock(contextToClient={}, state=ServerState(context=ScreenContext.EAST))
         >>> session.inputCapturer.inputEvents_read.return_value = ([], 0)
         >>> session.screenGeometry = Screen(width=100, height=100)
-        >>> remoteContext_process(session, Position(x=50, y=50), velocity=0.0)
+        >>> remoteContext_process(session)
         >>> session.state.context
         <ScreenContext.CENTER: 'center'>
     """
     state: ServerState = session.state
     targetClientName: str | None = remoteTargetClientName_get(session.contextToClient, state)
-    if targetClientName is None:
+    if targetClientName is None or state.remotePoint is None or state.remoteScreen is None:
         # Drain the capturer so stale events are not replayed after the revert.
         session.inputCapturer.inputEvents_read()
         logger.error("Active context %s has no connected client, reverting", state.context.value)
-        centerContext_revert(session, position)
+        centerContext_revert(session)
         return
 
-    if returnTriggered_check(
-        context=state.context,
-        position=position,
-        screenGeometry=session.screenGeometry,
-        velocity=velocity,
-        velocityThreshold=session.config.server.velocityThreshold,
-        remoteSwitchAgeSeconds=(time.time() - state.lastRemoteSwitchTime),
-    ):
-        _remoteReturn_process(session, targetClientName, position)
+    try:
+        delta: PointerDelta = session.displayManager.pointerDelta_read(
+            parkingPosition_get(session.screenGeometry)
+        )
+    except Exception as error:
+        logger.error("Pointer motion could not be read: %s. Reverting.", error)
+        centerContext_revert(session)
         return
 
-    if not _pointerPosition_send(session, targetClientName, position):
+    step: RemoteStep = remotePoint_step(state.context, state.remotePoint, delta, state.remoteScreen)
+    if step.overshoot > 0:
+        state.returnPush += step.overshoot
+    elif delta.dx != 0 or delta.dy != 0:
+        state.returnPush = 0
+
+    remoteSwitchAgeSeconds: float = time.time() - state.lastRemoteSwitchTime
+    if state.returnPush >= RETURN_PUSH_PX and remoteSwitchAgeSeconds >= REMOTE_RETURN_GUARD_SECONDS:
+        state.remotePoint = step.point
+        _remoteReturn_process(session, targetClientName)
         return
 
-    _remoteInput_process(session, targetClientName, position)
+    if step.point != state.remotePoint:
+        if not _remotePoint_send(session, targetClientName, step.point):
+            return
+        state.remotePoint = step.point
+
+    _remoteInput_process(session, targetClientName)
 
 
-def _remoteReturn_process(
-    session: ServerSession,
-    targetClientName: str,
-    position: Position,
-) -> None:
-    """Return to the local desktop because the pointer reached the boundary.
+def _remoteReturn_process(session: ServerSession, targetClientName: str) -> None:
+    """Return to the local desktop because the pointer was pushed back out.
 
     Args:
         session: Running server.
         targetClientName: Client being left; it is told to hide its cursor.
-        position: Pointer position at the boundary.
     """
-    logger.info(
-        "[BOUNDARY] Returning from %s at (%s, %s)",
-        session.state.context.value.upper(),
-        position.x,
-        position.y,
-    )
+    logger.info("[BOUNDARY] Returning from %s", session.state.context.value.upper())
     try:
         hideEvent: MouseEvent = MouseEvent(
             eventType=EventType.MOUSE_MOVE,
@@ -514,41 +559,34 @@ def _remoteReturn_process(
         session.network.messageToClient_send(
             targetClientName, MessageBuilder.mouseEventMessage_create(hideEvent)
         )
-        centerContext_revert(session, position)
+        centerContext_revert(session)
     except Exception as error:
         logger.error("Return transition failed: %s", error, exc_info=True)
         session.state.context = ScreenContext.CENTER
+        session.state.remote_clear()
         _localInput_unlock(session.displayManager)
 
 
-def _pointerPosition_send(
-    session: ServerSession,
-    targetClientName: str,
-    position: Position,
-) -> bool:
-    """Send the pointer position to the active client if it has moved.
+def _remotePoint_send(session: ServerSession, targetClientName: str, point: RemotePoint) -> bool:
+    """Send the virtual pointer's position to the active client.
 
     Args:
-        session: Running server.
+        session: Running server; ``state.remoteScreen`` must be set.
         targetClientName: Client to send to.
-        position: Local pointer position; sent normalized to the server's
-            screen.
+        point: Virtual pointer, in the client's pixels.
 
     Returns:
-        True if nothing needed sending or the send succeeded; False if the
-        send failed and control has been taken back.
+        True if the send succeeded; False if it failed and control has been
+        taken back.
     """
-    if not session.state.positionChanged_check(position):
-        return True
-
-    logger.debug("[MOUSE] Sending pos (%s, %s) to %s", position.x, position.y, targetClientName)
+    clientScreen: Screen = session.state.remoteScreen or session.screenGeometry
+    logger.debug("[MOUSE] Sending pos (%s, %s) to %s", point.x, point.y, targetClientName)
     moveEvent: MouseEvent = MouseEvent(
         eventType=EventType.MOUSE_MOVE,
-        normalizedPoint=session.screenGeometry.coordinates_normalize(position),
+        normalizedPoint=remotePoint_normalize(point, clientScreen),
     )
     moveMessage: Message = MessageBuilder.mouseEventMessage_create(moveEvent)
     if session.network.messageToClient_send(targetClientName, moveMessage):
-        session.state.lastSentPosition = position
         return True
 
     logger.error(
@@ -556,21 +594,16 @@ def _pointerPosition_send(
         targetClientName,
         [client.name for client in session.network.clients],
     )
-    centerContext_revert(session, position)
+    centerContext_revert(session)
     return False
 
 
-def _remoteInput_process(
-    session: ServerSession,
-    targetClientName: str,
-    position: Position,
-) -> None:
+def _remoteInput_process(session: ServerSession, targetClientName: str) -> None:
     """Read captured events and forward them, honouring hotkey and panic key.
 
     Args:
         session: Running server.
         targetClientName: Client to forward to.
-        position: Pointer position sampled this tick.
     """
     inputEvents, modifierState = session.inputCapturer.inputEvents_read()
 
@@ -581,72 +614,73 @@ def _remoteInput_process(
         state=session.state,
     )
     if scan.action is not None:
-        jumpHotkeyAction_apply(session, scan.action, position)
+        jumpHotkeyAction_apply(session, scan.action)
         return
 
     if panicKey_check(scan.events, session.panicKey, modifierState):
         logger.warning("[PANIC] Panic key pressed - forcing return to CENTER")
-        centerContext_revert(session, position)
+        centerContext_revert(session)
         return
 
-    remoteInputEvents_send(session, targetClientName, scan.events, position)
+    remoteInputEvents_send(session, targetClientName, scan.events)
 
 
 def remoteInputEvents_send(
     session: ServerSession,
     targetClientName: str,
     inputEvents: list[InputEvent],
-    position: Position,
 ) -> None:
     """Forward captured keyboard and button events to the active client.
+
+    Button events are sent at the virtual pointer's position, not at the
+    position of the hidden local pointer.
 
     Args:
         session: Running server.
         targetClientName: Client to forward to.
-        inputEvents: Events to send, in order. Mouse events without a
-            position are skipped.
-        position: Pointer position sampled this tick, used if control has to
-            be taken back.
+        inputEvents: Events to send, in order. Mouse events that are not
+            button events are skipped; motion travels separately.
 
     Example:
         >>> from unittest.mock import Mock
         >>> session = Mock(screenGeometry=Screen(width=100, height=100))
         >>> press = KeyEvent(eventType=EventType.KEY_PRESS, keycode=38, state=0)
-        >>> remoteInputEvents_send(session, "tablet", [press], Position(x=1, y=1))
+        >>> remoteInputEvents_send(session, "tablet", [press])
         >>> session.network.messageToClient_send.call_args.args[0]
         'tablet'
     """
     for event in inputEvents:
-        message: Message | None = _inputEventMessage_build(event, session.screenGeometry)
+        message: Message | None = _inputEventMessage_build(event, session.state)
         if message is None:
             continue
         if session.network.messageToClient_send(targetClientName, message):
             continue
         logger.error("Failed to send %s to %s", event.eventType.value, targetClientName)
-        centerContext_revert(session, position)
+        centerContext_revert(session)
         break
 
 
-def _inputEventMessage_build(event: InputEvent, screenGeometry: Screen) -> Message | None:
+def _inputEventMessage_build(event: InputEvent, state: ServerState) -> Message | None:
     """Turn one captured event into a protocol message.
 
     Args:
         event: Captured key or mouse event.
-        screenGeometry: Size of the server's screen, used to normalize a
-            mouse event's position.
+        state: Server state, for the virtual pointer a button event is
+            reported at.
 
     Returns:
-        The message, or None for a mouse event that carries no position.
+        The message, or None for a mouse event that is not a button event or
+        that arrives when no virtual pointer exists.
     """
-    if isinstance(event, MouseEvent) and event.position:
-        normalizedEvent: MouseEvent = MouseEvent(
-            eventType=event.eventType,
-            normalizedPoint=screenGeometry.coordinates_normalize(event.position),
-            button=event.button,
-        )
-        logger.debug("[BUTTON] %s button=%s", event.eventType.value, event.button)
-        return MessageBuilder.mouseEventMessage_create(normalizedEvent)
     if isinstance(event, KeyEvent):
         logger.debug("[KEY] %s keycode=%s", event.eventType.value, event.keycode)
         return MessageBuilder.keyEventMessage_create(event)
-    return None
+    if event.button is None or state.remotePoint is None or state.remoteScreen is None:
+        return None
+    buttonEvent: MouseEvent = MouseEvent(
+        eventType=event.eventType,
+        normalizedPoint=remotePoint_normalize(state.remotePoint, state.remoteScreen),
+        button=event.button,
+    )
+    logger.debug("[BUTTON] %s button=%s", event.eventType.value, event.button)
+    return MessageBuilder.mouseEventMessage_create(buttonEvent)

@@ -88,7 +88,7 @@ def _coreArgs_populate(parser: argparse.ArgumentParser) -> None:
         "--backend",
         type=str,
         default=None,
-        help="Input backend to use (e.g., x11, wayland). Defaults to x11.",
+        help="Input backend to use: x11, wayland, or macos (server only). Defaults to x11.",
     )
 
 

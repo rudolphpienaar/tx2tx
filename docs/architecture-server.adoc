@@ -21,7 +21,7 @@ server/main.py          server_run: build session, run loop, tear down
        -> transitions.py   enter / work in / leave a remote context
             -> hotkey.py      jump-hotkey sequence filter
             -> keys.py        key-name tables, panic-key and hotkey bindings
-            -> placement.py   pure geometry (parking, re-entry, return test)
+            -> placement.py   pure geometry (virtual pointer, entry, return)
        -> network.py       TCP listener and client connections
 
 session.py              ServerSession (resources + state)
@@ -37,8 +37,9 @@ loopTick_process:
   accept connections, handle received messages
   stop if --die-on-disconnect and a client has gone
   if no client connected: sleep, done
-  sample pointer position and velocity
   if context == CENTER:
+    sample pointer position
+    read captured events (always, so none is left to replay later)
     jump hotkey, else centerContext_process (edge detection)
   else:
     remoteContext_process
@@ -49,18 +50,38 @@ Within `remoteContext_process`:
 
 [source,text]
 ----
-resolve the client for the context   (none -> revert)
-return boundary reached?             (yes  -> hide remote cursor, revert)
-send pointer position if it moved    (send failed -> revert)
+resolve the client for the context     (none -> revert)
+read local mouse motion (dx, dy)       (backend failure -> revert)
+move the virtual pointer, clamped to the client's screen
+pushed far enough past the facing edge? (yes -> hide remote cursor, revert)
+send the virtual pointer if it moved   (send failed -> revert)
 read captured events
-  jump hotkey completed?             (yes  -> apply action)
-  panic key pressed?                 (yes  -> revert)
-  forward key and button events      (send failed -> revert)
+  jump hotkey completed?               (yes  -> apply action)
+  panic key pressed?                   (yes  -> revert)
+  forward key and button events        (send failed -> revert)
 ----
+
+=== Edge Detection
+
+The outermost `server.edge_threshold` rows or columns of pixels on each side are that side's edge. `PointerTracker.boundary_detect` reports a crossing only after the pointer has been on the same edge for `EDGE_CONFIRMATION_SAMPLES` consecutive ticks and for `EDGE_DWELL_SECONDS`, so one jumped coordinate or a brush against the edge does not switch screens. Speed is not consulted.
+
+=== Relative Motion
+
+While a client has control, the server does not mirror its own cursor. It keeps a _virtual pointer_ in the client's pixel space, sized from the screen dimensions the client reports in its hello, and moves it by the motion of the local mouse. One pixel of mouse motion is one pixel on the client, whatever the two resolutions are.
+
+The local pointer is hidden and parked at the centre of the server's screen. `DisplayBackend.pointerDelta_read` reports motion since the previous tick:
+
+- X11 measures the pointer's distance from the parking position and warps it back, so no screen edge is ever reached.
+- Wayland asks the helper for raw device motion (`pointer_delta_read`), so no compositor pointer query is involved while a client has control.
+- macOS measures the pointer's distance from the anchor and warps it back, as X11 does. Withholding motion events in the event tap hides them from applications but does not stop the window server moving the pointer.
+
+The virtual pointer enters on the client's edge that faces the server, at the proportional height of the crossing. Motion that would carry it back past that edge is counted as _push_; `RETURN_PUSH_PX` consecutive pixels of push, no sooner than `REMOTE_RETURN_GUARD_SECONDS` after entering, returns control to the local desktop. The other three edges are walls.
+
+The wire format is unchanged: the pointer travels as fractions of the client's screen (`norm_x`, `norm_y`), which the client multiplies by its own size.
 
 == 5. State Ownership
 
-`ServerState` is a plain dataclass owned by the session. It records the current context, when the server last switched each way, the last pointer position sent, the active client's name and how far a jump-hotkey sequence has progressed. Tests create their own instance; nothing is shared between tests or between sessions.
+`ServerState` is a plain dataclass owned by the session. It records the current context, when the server last switched each way, the active client's name and screen size, the virtual pointer on that screen and how far a jump-hotkey sequence has progressed. Tests create their own instance; nothing is shared between tests or between sessions.
 
 == 6. Transition and Recovery Semantics
 
@@ -69,7 +90,7 @@ read captured events
 [source,text]
 ----
 CENTER --(edge crossing / jump hotkey)--> REMOTE
-REMOTE --(return boundary / panic key / jump hotkey / failure)--> CENTER
+REMOTE --(push past facing edge / panic key / jump hotkey / failure)--> CENTER
 ----
 
 == 7. Handshake and Identity Semantics
@@ -107,3 +128,15 @@ PointerTracker.position_query -> transitions.centerContext_process
 ----
 
 The design purpose is narrow and explicit: make pointer coordinates compositor-authoritative on GNOME without widening scope into a full compositor abstraction rewrite.
+
+== 11. macOS Backend
+
+On a Mac the server runs on `tx2tx.macos`. There is no injector, so a Mac is a server only.
+
+- `event_tap.EventTap` owns an active Quartz event tap on the session. Every keyboard and pointer event passes through its callback, which records it and returns either the event (the desktop receives it) or nothing (it is withheld). `pointer_grab` and `keyboard_grab` only flip which kinds are withheld.
+- The system delivers no input past an active tap until the callback returns, so the tap is serviced on its own thread and never waits for the server loop. If the callback stalls, the system disables the tap and local input flows again; the callback re-enables the tap when it is told.
+- `events.TapEventTranslator` turns tap events into `KeyEvent` and `MouseEvent` without touching Quartz. Modifier keys arrive as flag changes and become presses and releases by each key's own bit in the flags. Wheel motion becomes X11 buttons 4 to 7; trackpad scrolling is accumulated in points until it amounts to a click.
+- `keymap` maps Mac virtual key codes to an X11 keycode (evdev code plus 8) and the unshifted US keysym, so the client's keysym lookup and its keycode fallback both work. Command is Super; Option is Alt.
+- `backend.MacDisplayBackend` reports the main display in points. The cursor can only be hidden from a process with no foreground window after setting the `SetsCursorInBackground` connection property, which has no public header; if that fails the cursor stays visible, parked, while a client has control.
+
+The tap queues input in both contexts, so the server loop reads the capturer every tick while the desktop has control, whether or not the jump hotkey is enabled. Otherwise input typed locally would be replayed to the next client entered.

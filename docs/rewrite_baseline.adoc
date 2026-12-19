@@ -1,5 +1,7 @@
 = tx2tx Rewrite Baseline Scenarios (Phase 0)
 
+NOTE: Historical. This describes a rewrite planned in February 2026. The server has since been rebuilt along different lines; the current design is in link:architecture-server.adoc[Server Architecture].
+
 == Purpose
 
 This document captures the manual baseline scenarios that must remain runnable while the foundational rewrite is in progress.

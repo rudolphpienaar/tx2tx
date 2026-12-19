@@ -26,6 +26,10 @@ Client-side architecture and invariants:
 +------------------------------+                         +------------------------------+
 ----
 
+== Backends
+
+Both sides are written against the protocols in `tx2tx/input/backend.py` and never name a display system. `x11` and `wayland` implement capture and injection, so either can be a server or a client. `macos` implements capture only, so a Mac is a server.
+
 == Why This Split Matters
 
 The dominant regressions in this codebase historically came from server-side state and transition coupling, not from client injection mechanics. A split architecture keeps causal analysis precise: server documents focus on correctness under context/ownership transitions, while client documents focus on deterministic application of received events.

@@ -28,7 +28,14 @@ from __future__ import annotations
 
 from Xlib import X
 
-from tx2tx.common.types import EventType, KeyEvent, MouseEvent, Position, Screen
+from tx2tx.common.types import (
+    EventType,
+    KeyEvent,
+    MouseEvent,
+    PointerDelta,
+    Position,
+    Screen,
+)
 from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent, InputInjector
 from tx2tx.x11.display import DisplayManager, x11Native_check
 from tx2tx.x11.injector import EventInjector
@@ -119,6 +126,30 @@ class X11DisplayBackend(DisplayBackend):
         root = screen.root
         pointerData = root.query_pointer()
         return Position(x=pointerData.root_x, y=pointerData.root_y)
+
+    def pointerDelta_read(self, anchor: Position) -> PointerDelta:
+        """Read pointer movement away from an anchor and warp back to it.
+
+        X11 reports only where the pointer is, so movement is measured as
+        the distance from ``anchor``; the pointer is then returned there so
+        the next reading starts from the same place and no screen edge is
+        ever reached.
+
+        Args:
+            anchor: Where the hidden pointer is parked, in root-window pixels.
+
+        Returns:
+            Distance of the pointer from ``anchor``, in pixels.
+
+        Example:
+            >>> backend.pointerDelta_read(Position(x=960, y=540))  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
+        """
+        position: Position = self.pointerPosition_get()
+        delta: PointerDelta = PointerDelta(dx=position.x - anchor.x, dy=position.y - anchor.y)
+        if delta.dx != 0 or delta.dy != 0:
+            self._displayManager.cursorPosition_setViaWarpPointer(anchor)
+        return delta
 
     def cursorPosition_set(self, position: Position) -> None:
         """Move the pointer to an absolute position.

@@ -22,6 +22,7 @@ Dependencies:
 
 from __future__ import annotations
 
+import codecs
 import contextlib
 import logging
 import select
@@ -93,6 +94,9 @@ class ClientNetwork:
 
         self.socket: socket.socket | None = None
         self.buffer: str = ""
+        # Decodes across chunks, so a character split between two reads is
+        # completed by the second and not rejected in the first.
+        self._decoder: codecs.IncrementalDecoder = codecs.getincrementaldecoder(WIRE_ENCODING)()
         self.isConnected: bool = False
         self.reconnectAttempts: int = 0
 
@@ -176,6 +180,9 @@ class ClientNetwork:
             self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.socket.connect((self.host, self.port))
             self.socket.setblocking(False)
+            # Text left over from an earlier connection is not part of this one.
+            self.buffer = ""
+            self._decoder.reset()
             self.isConnected = True
             self.reconnectAttempts = 0
             logger.info("Connected to server %s:%s", self.host, self.port)
@@ -282,8 +289,8 @@ class ClientNetwork:
     def messages_receive(self) -> list[Message]:
         """Read whatever the server has sent, without waiting.
 
-        At most one chunk is read from the socket per call; a message split
-        across chunks is kept until its newline arrives.
+        At most one chunk is read from the socket per call; a message or a
+        character split across chunks is kept until the rest arrives.
 
         Returns:
             Complete messages in arrival order. Empty if nothing is waiting
@@ -316,7 +323,7 @@ class ClientNetwork:
                 self.isConnected = False
                 raise ConnectionError("Connection closed by server")
 
-            decoded: str = data.decode(WIRE_ENCODING)
+            decoded: str = self._decoder.decode(data)
             self._bufferOverflow_validate(decoded)
             self.buffer += decoded
             return self._bufferMessages_parse()

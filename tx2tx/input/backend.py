@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from tx2tx.common.types import KeyEvent, MouseEvent, Position, Screen
+from tx2tx.common.types import KeyEvent, MouseEvent, PointerDelta, Position, Screen
 
 InputEvent = MouseEvent | KeyEvent
 
@@ -80,6 +80,26 @@ class DisplayBackend(Protocol):
         Example:
             >>> backend.pointerPosition_get()  # doctest: +SKIP
             Position(x=960, y=540)
+        """
+
+    def pointerDelta_read(self, anchor: Position) -> PointerDelta:
+        """Read how far the pointer moved since the last reading.
+
+        Used while a client has control: the local pointer is grabbed and
+        hidden, and only its movement matters. A backend that can only see
+        absolute positions measures from ``anchor`` and puts the pointer
+        back there, so it never runs out of screen; a backend that receives
+        raw device motion reports that and ignores ``anchor``.
+
+        Args:
+            anchor: Where the hidden pointer is parked, in pixels.
+
+        Returns:
+            Movement since the previous call, in pixels.
+
+        Example:
+            >>> backend.pointerDelta_read(Position(x=960, y=540))  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
         """
 
     def cursorPosition_set(self, position: Position) -> None:

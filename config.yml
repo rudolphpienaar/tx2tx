@@ -14,12 +14,10 @@ server:
   # X11 display name (null for default $DISPLAY)
   display: null
 
-  # Distance from edge (in pixels) to trigger screen transition
+  # How many pixels in from each side of the screen count as its edge.
+  # 1 is the outermost row or column. The pointer must stay at the edge
+  # briefly before control moves to the next screen.
   edge_threshold: 1
-
-  # Minimum velocity (pixels/second) required to cross screen boundary
-  # This provides "edge resistance" - prevents accidental transitions
-  velocity_threshold: 50
 
   # Polling interval in milliseconds
   poll_interval_ms: 20
@@ -109,7 +107,7 @@ logging:
 
 # Backend configuration (optional)
 backend:
-  # Backend name: x11 (default) or wayland
+  # Backend name: x11 (default), wayland, or macos (server only)
   name: "x11"
   wayland:
     # Command to run privileged Wayland helper (required for wayland backend)

@@ -29,8 +29,9 @@ All four pass before a change is proposed.
 
 ## Platform notes
 
-The Wayland helper depends on `evdev`, which builds only on Linux. Its unit tests are skipped on
-other platforms.
+The Wayland helper depends on `evdev`, which builds only on Linux, and the macOS backend depends
+on pyobjc's `Quartz`, which exists only on macOS. The unit tests of each are skipped where its
+library is absent, so a full run needs both platforms.
 
 ## Commits
 

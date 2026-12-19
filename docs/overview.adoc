@@ -2,7 +2,7 @@
 
 == Purpose
 
-tx2tx is a cross-platform input sharing tool that provides a lightweight, backend-specific alternative to solutions like Synergy or Barrier. It started as termux-x11 to termux-x11 input sharing, and has evolved into a practical bridge between environments where existing tools do not work well, including mixed X11 and Wayland setups.
+tx2tx is a cross-platform input sharing tool that provides a lightweight, backend-specific alternative to solutions like Synergy or Barrier. It started as termux-x11 to termux-x11 input sharing, and has evolved into a practical bridge between environments where existing tools do not work well: mixed X11 and Wayland setups, and a macOS desktop driving X11 clients.
 
 == What It Solves
 
@@ -13,9 +13,10 @@ tx2tx is a cross-platform input sharing tool that provides a lightweight, backen
 == Core Ideas
 
 - A server owns the physical keyboard and mouse and forwards events to a client
-- A client becomes active only when the pointer crosses a configured boundary
+- A client becomes active when the pointer is held against the edge it sits beyond, or on a hotkey
+- While a client is active its pointer follows the motion of the server's mouse, pixel for pixel
 - Backends handle display geometry, pointer capture, and event injection
 
 == Scope
 
-tx2tx focuses on correctness and portability rather than feature parity with large KVM suites. It deliberately avoids complex GUI configuration and heavyweight dependencies, favoring direct X11 APIs or a small Wayland helper with explicit permissions.
+tx2tx focuses on correctness and portability rather than feature parity with large KVM suites. It deliberately avoids complex GUI configuration and heavyweight dependencies, favoring direct X11 APIs, a small Wayland helper with explicit permissions, or a Quartz event tap on macOS.

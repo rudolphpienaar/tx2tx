@@ -10,6 +10,7 @@ Key components:
     - Direction: the four screen edges.
     - ScreenContext: which screen currently has control of input.
     - Position: an absolute pixel position.
+    - PointerDelta: relative pointer movement between two readings.
     - NormalizedPoint: a position as fractions of a screen's width and height.
     - Screen: screen dimensions, converting between the two position forms.
     - MouseEvent: one pointer motion or button event.
@@ -139,6 +140,23 @@ class Position:
             False
         """
         return 0 <= self.x < width and 0 <= self.y < height
+
+
+@dataclass(frozen=True)
+class PointerDelta:
+    """How far the pointer moved since it was last asked.
+
+    Attributes:
+        dx: Horizontal movement in pixels, positive to the right.
+        dy: Vertical movement in pixels, positive downward.
+
+    Example:
+        >>> PointerDelta(dx=3, dy=-1).dx
+        3
+    """
+
+    dx: int
+    dy: int
 
 
 @dataclass(frozen=True)

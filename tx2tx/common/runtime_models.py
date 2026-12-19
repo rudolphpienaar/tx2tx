@@ -30,7 +30,7 @@ class ServerBackendOptions:
     """The server's backend choices after command line and config are merged.
 
     Attributes:
-        backendName: Backend to run: ``"x11"`` or ``"wayland"``.
+        backendName: Backend to run: ``"x11"``, ``"wayland"`` or ``"macos"``.
         overlayEnabled: Whether an overlay window hides the cursor (X11 only).
         x11native: Whether the server runs on a native X11 session, where no
             overlay is needed.

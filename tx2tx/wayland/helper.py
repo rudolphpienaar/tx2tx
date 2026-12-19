@@ -26,12 +26,15 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import shlex
 import subprocess
+import threading
+from collections import deque
 from collections.abc import Mapping
 from typing import IO, cast
 
-from tx2tx.common.types import KeyEvent, MouseEvent
+from tx2tx.common.types import KeyEvent, MouseEvent, PointerDelta
 from tx2tx.wayland.protocol import (
     COMMAND_CURSOR_HIDE,
     COMMAND_CURSOR_POSITION_SET,
@@ -42,6 +45,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_INPUT_EVENTS_READ,
     COMMAND_KEYBOARD_GRAB,
     COMMAND_KEYBOARD_UNGRAB,
+    COMMAND_POINTER_DELTA_READ,
     COMMAND_POINTER_GRAB,
     COMMAND_POINTER_POSITION_GET,
     COMMAND_POINTER_UNGRAB,
@@ -50,6 +54,7 @@ from tx2tx.wayland.protocol import (
     COMMAND_SHUTDOWN,
     COMMAND_SYNC,
     CursorSupportWire,
+    DeltaWire,
     GeometryWire,
     GrabSummary,
     GrabWire,
@@ -71,6 +76,12 @@ from tx2tx.wayland.protocol import (
 )
 
 _PROCESS_EXIT_TIMEOUT_SECONDS: float = 1.0
+# Lines of the helper's stderr kept for the message when it dies.
+_STDERR_TAIL_LINES: int = 20
+# How long to wait for the last of stderr once the helper has gone, in seconds.
+_STDERR_DRAIN_TIMEOUT_SECONDS: float = 1.0
+
+logger: logging.Logger = logging.getLogger(__name__)
 _HELPER_ERROR_DEFAULT: str = "Helper error"
 
 
@@ -99,6 +110,8 @@ class WaylandHelperClient:
         self._process: subprocess.Popen[str] | None = None
         self._stdin: IO[str] | None = None
         self._stdout: IO[str] | None = None
+        self._stderrTail: deque[str] = deque(maxlen=_STDERR_TAIL_LINES)
+        self._stderrThread: threading.Thread | None = None
 
     def connection_establish(self) -> None:
         """Start the helper process and exchange the ``hello`` handshake.
@@ -130,6 +143,12 @@ class WaylandHelperClient:
 
         if self._stdin is None or self._stdout is None:
             raise RuntimeError("Failed to open helper stdin/stdout")
+        self._stderrTail.clear()
+        if self._process.stderr is not None:
+            self._stderrThread = threading.Thread(
+                target=self._stderr_drain, args=(self._process.stderr,), daemon=True
+            )
+            self._stderrThread.start()
 
         self._command_request(COMMAND_HELLO, {})
 
@@ -159,9 +178,16 @@ class WaylandHelperClient:
                 with contextlib.suppress(Exception):
                     self._process.kill()
                     self._process.wait(timeout=_PROCESS_EXIT_TIMEOUT_SECONDS)
+            if self._stderrThread is not None:
+                self._stderrThread.join(_STDERR_DRAIN_TIMEOUT_SECONDS)
+            for stream in (self._process.stdin, self._process.stdout, self._process.stderr):
+                if stream is not None:
+                    with contextlib.suppress(Exception):
+                        stream.close()
             self._process = None
             self._stdin = None
             self._stdout = None
+            self._stderrThread = None
 
     def connection_restart(self) -> None:
         """Stop the helper and start a fresh one.
@@ -178,6 +204,22 @@ class WaylandHelperClient:
         """
         self.connection_close()
         self.connection_establish()
+
+    def _stderr_drain(self, stream: IO[str]) -> None:
+        """Read the helper's stderr until it closes; body of the drain thread.
+
+        The helper blocks once its stderr pipe is full, so the pipe is read
+        for as long as the helper lives. Each line goes to the debug log and
+        the last few are kept for the message raised if the helper dies.
+
+        Args:
+            stream: The helper's stderr.
+        """
+        with contextlib.suppress(OSError, ValueError):
+            for line in stream:
+                text: str = line.rstrip()
+                self._stderrTail.append(text)
+                logger.debug("[helper] %s", text)
 
     def _command_request(self, cmd: str, payload: Mapping[str, object]) -> object:
         """Send one command and wait for the helper's answer.
@@ -205,13 +247,12 @@ class WaylandHelperClient:
 
         responseLine: str = self._stdout.readline()
         if not responseLine:
-            stderrOutput: str = ""
-            if self._process and self._process.stderr:
-                with contextlib.suppress(Exception):
-                    stderrOutput = self._process.stderr.read()
+            if self._stderrThread is not None:
+                self._stderrThread.join(_STDERR_DRAIN_TIMEOUT_SECONDS)
+            stderrOutput: str = "\n".join(self._stderrTail)
             msg: str = "Helper terminated unexpectedly"
             if stderrOutput:
-                msg += f": {stderrOutput.strip()}"
+                msg += f": {stderrOutput}"
             raise RuntimeError(msg)
 
         response: ResponseWire = json.loads(responseLine)
@@ -258,6 +299,24 @@ class WaylandHelperClient:
             PositionWire, self._command_request(COMMAND_POINTER_POSITION_GET, {})
         )
         return int(result["x"]), int(result["y"])
+
+    def pointerDelta_read(self) -> PointerDelta:
+        """Take the device motion the helper has accumulated since last asked.
+
+        Returns:
+            Raw pointer-device motion, in device counts, which the server
+            treats as pixels. The helper's accumulator is reset to zero.
+
+        Raises:
+            RuntimeError: If the connection fails, or the helper predates
+                this command.
+
+        Example:
+            >>> helper.pointerDelta_read()  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
+        """
+        result: DeltaWire = cast(DeltaWire, self._command_request(COMMAND_POINTER_DELTA_READ, {}))
+        return PointerDelta(dx=int(result["dx"]), dy=int(result["dy"]))
 
     def cursorPosition_set(self, x: int, y: int) -> None:
         """Move the cursor and reset the helper's pointer estimate.

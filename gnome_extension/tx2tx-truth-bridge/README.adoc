@@ -19,7 +19,7 @@ Required fields:
 
 Optional fields currently emitted:
 
-- `ts`
+- `ts`: when the sample was taken, in seconds on the system's monotonic clock (`GLib.get_monotonic_time()`). tx2tx compares it with its own reading of the same clock and refuses a sample older than a quarter of a second. A frame without `ts` is timed from its arrival.
 - `focus`
 
 Default socket path:

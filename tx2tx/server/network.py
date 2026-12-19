@@ -25,6 +25,7 @@ Dependencies:
 
 from __future__ import annotations
 
+import codecs
 import logging
 import select
 import socket
@@ -71,6 +72,9 @@ class ClientConnection:
         self.socket: socket.socket = clientSocket
         self.address: ClientAddress = address
         self.buffer: str = ""
+        # Decodes across chunks, so a character split between two reads is
+        # completed by the second and not rejected in the first.
+        self._decoder: codecs.IncrementalDecoder = codecs.getincrementaldecoder(MESSAGE_ENCODING)()
         self.screenWidth: int | None = None
         self.screenHeight: int | None = None
         self.name: str | None = None
@@ -98,8 +102,8 @@ class ClientConnection:
     def data_receive(self) -> list[Message]:
         """Read what the client has sent and return the complete messages.
 
-        Call only when the socket is readable. A partial trailing message
-        stays in the buffer for the next call; a line that is not a valid
+        Call only when the socket is readable. A partial trailing message,
+        or character, stays buffered for the next call; a line that is not a valid
         message is logged and dropped.
 
         Returns:
@@ -124,7 +128,7 @@ class ClientConnection:
             if not data:
                 raise ConnectionError("Connection closed by client")
 
-            decoded: str = data.decode(MESSAGE_ENCODING)
+            decoded: str = self._decoder.decode(data)
             if len(self.buffer) + len(decoded) > MAX_BUFFER_SIZE:
                 logger.error(
                     "Buffer overflow from %s: buffer size would exceed %s bytes",

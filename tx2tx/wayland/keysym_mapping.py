@@ -10,10 +10,12 @@ letters, digits, function keys and the named keys in
 Key components:
     - keysymNameFromKeyBase_get: evdev key name, less its ``KEY_`` prefix, to
       X11 keysym name.
-    - keynameMapping_build: ``(name, value)`` pairs to a keycode-to-name table.
+    - keynameMapping_build: evdev's ``(code, names)`` pairs to a
+      keycode-to-name table.
     - keysymMapping_build: keycode-to-name table to keycode-to-keysym table.
     - keysymFromEvdevKeycode_get: evdev key code to X11 keysym, using tables
       built on first use.
+    - evdevKeycodeFromKeysym_get: the reverse, for injection.
 
 Typical usage:
     keysym = keysymFromEvdevKeycode_get(linuxKeycode)
@@ -35,8 +37,8 @@ _FUNCTION_KEY_PREFIX: str = "F"
 # X11's NoSymbol: what Xlib returns for a keysym name it does not know.
 _NO_SYMBOL: int = 0
 
-_keycodeToKeyname: dict[int, str] | None = None
 _keycodeToKeysym: dict[int, int] | None = None
+_keysymToKeycode: dict[int, int] | None = None
 
 _SPECIAL_KEYSYM_BY_BASE: dict[str, str] = {
     "ENTER": "Return",
@@ -142,47 +144,65 @@ def _mappingTables_init() -> bool:
     except Exception:
         return False
 
-    global _keycodeToKeyname, _keycodeToKeysym
-    if _keycodeToKeysym is not None and _keycodeToKeyname is not None:
+    global _keycodeToKeysym, _keysymToKeycode
+    if _keycodeToKeysym is not None and _keysymToKeycode is not None:
         return True
 
-    keynameMapping: dict[int, str] = keynameMapping_build(ecodes.KEY.items())
-    keysymMapping: dict[int, int] = keysymMapping_build(keynameMapping, XK)
+    keysymMapping: dict[int, int] = keysymMapping_build(
+        keynameMapping_build(ecodes.KEY.items()), XK
+    )
+    reverseMapping: dict[int, int] = {}
+    for code in sorted(keysymMapping):
+        reverseMapping.setdefault(keysymMapping[code], code)
 
-    _keycodeToKeyname = keynameMapping
     _keycodeToKeysym = keysymMapping
+    _keysymToKeycode = reverseMapping
     return True
 
 
 def keynameMapping_build(keyItems: Iterable[tuple[object, object]]) -> dict[int, str]:
-    """Build a keycode-to-name table from ``(name, value)`` pairs.
+    """Build a keycode-to-name table from evdev's ``(code, names)`` pairs.
+
+    ``evdev.ecodes.KEY`` maps each key code to its name, or to a list of
+    names when several share the code.
 
     Args:
-        keyItems: Pairs of a key name and either one integer keycode or a
-            list or tuple of them.
+        keyItems: Pairs of an integer key code and either one name or a list
+            or tuple of names, as ``evdev.ecodes.KEY.items()`` yields them.
 
     Returns:
-        A table from keycode to the first name seen for it. A pair is skipped
-        unless its first element is a string starting with ``KEY_``;
-        non-integer values are skipped.
+        A table from keycode to one ``KEY_*`` name: of several names, the
+        first that has a keysym, or else the first. A pair is skipped unless
+        its code is an integer and it has a name starting with ``KEY_``.
 
     Example:
-        >>> keynameMapping_build([("KEY_A", 30), ("KEY_MUTE", [113, 114]), ("BTN_LEFT", 272)])
-        {30: 'KEY_A', 113: 'KEY_MUTE', 114: 'KEY_MUTE'}
-        >>> keynameMapping_build([(30, "KEY_A")])
+        >>> keynameMapping_build([(30, "KEY_A"), (113, ["KEY_MIN_INTERESTING", "KEY_MUTE"])])
+        {30: 'KEY_A', 113: 'KEY_MIN_INTERESTING'}
+        >>> keynameMapping_build([(28, ["KEY_ALIAS", "KEY_ENTER"]), (272, "BTN_LEFT")])
+        {28: 'KEY_ENTER'}
+        >>> keynameMapping_build([("KEY_A", 30)])
         {}
     """
     keynameMapping: dict[int, str] = {}
-    for name, value in keyItems:
-        if not isinstance(name, str) or not name.startswith(_KEY_NAME_PREFIX):
+    for code, names in keyItems:
+        if not isinstance(code, int) or isinstance(code, bool):
             continue
-        if isinstance(value, int):
-            keynameMapping.setdefault(value, name)
+        candidates: list[object] = list(names) if isinstance(names, (list, tuple)) else [names]
+        keyNames: list[str] = [
+            name
+            for name in candidates
+            if isinstance(name, str) and name.startswith(_KEY_NAME_PREFIX)
+        ]
+        if not keyNames:
             continue
-        if isinstance(value, (list, tuple)):
-            for item in value:
-                if isinstance(item, int):
-                    keynameMapping.setdefault(item, name)
+        keynameMapping[code] = next(
+            (
+                name
+                for name in keyNames
+                if keysymNameFromKeyBase_get(name[len(_KEY_NAME_PREFIX) :]) is not None
+            ),
+            keyNames[0],
+        )
     return keynameMapping
 
 
@@ -210,8 +230,8 @@ def keysymMapping_build(keynameMapping: dict[int, str], xkModule: KeysymResolver
         keysymName: str | None = keysymNameFromKeyBase_get(base)
         if keysymName is None:
             continue
-        keysym: int = xkModule.string_to_keysym(keysymName)
-        if keysym != _NO_SYMBOL:
+        keysym: int | None = xkModule.string_to_keysym(keysymName)
+        if keysym is not None and keysym != _NO_SYMBOL:
             keysymMapping[code] = keysym
     return keysymMapping
 
@@ -230,27 +250,28 @@ def keysymFromEvdevKeycode_get(keycode: int) -> int | None:
         >>> keysymFromEvdevKeycode_get(-1) is None
         True
     """
-    initializedOk: bool = _mappingTables_init()
-    if not initializedOk:
+    if not _mappingTables_init():
         return None
-
-    from Xlib import XK
-
     assert _keycodeToKeysym is not None
-    assert _keycodeToKeyname is not None
-    keysym: int | None = _keycodeToKeysym.get(keycode)
-    if keysym is not None:
-        return keysym
+    return _keycodeToKeysym.get(keycode)
 
-    keyName: str | None = _keycodeToKeyname.get(keycode)
-    if keyName is None or not keyName.startswith(_KEY_NAME_PREFIX):
-        return None
 
-    base: str = keyName[len(_KEY_NAME_PREFIX) :]
-    keysymName: str | None = keysymNameFromKeyBase_get(base)
-    if keysymName is None:
+def evdevKeycodeFromKeysym_get(keysym: int) -> int | None:
+    """Resolve the evdev keycode of the key that carries an X11 keysym.
+
+    Args:
+        keysym: X11 keysym, as a key event carries it: the unshifted symbol
+            of the key.
+
+    Returns:
+        The lowest evdev key code whose key has that keysym, or None when the
+        tables are unavailable or no key has it.
+
+    Example:
+        >>> evdevKeycodeFromKeysym_get(-1) is None
+        True
+    """
+    if not _mappingTables_init():
         return None
-    fallbackKeysym: int = XK.string_to_keysym(keysymName)
-    if fallbackKeysym == _NO_SYMBOL:
-        return None
-    return fallbackKeysym
+    assert _keysymToKeycode is not None
+    return _keysymToKeycode.get(keysym)

@@ -50,7 +50,6 @@ class TestSettingsConstants:
         """Test pointer tracking constants exist."""
         assert settings.POSITION_HISTORY_SIZE == 5
         assert settings.MIN_SAMPLES_FOR_VELOCITY == 2
-        assert settings.DEFAULT_VELOCITY_THRESHOLD == 100.0
 
 
 class TestSettingsInitialization:

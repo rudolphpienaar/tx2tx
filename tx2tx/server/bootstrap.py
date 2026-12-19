@@ -48,7 +48,8 @@ logger: logging.Logger = logging.getLogger(__name__)
 EXIT_FAILURE: int = 1
 BACKEND_X11: str = "x11"
 BACKEND_WAYLAND: str = "wayland"
-SUPPORTED_BACKENDS: frozenset[str] = frozenset({BACKEND_X11, BACKEND_WAYLAND})
+BACKEND_MACOS: str = "macos"
+SUPPORTED_BACKENDS: frozenset[str] = frozenset({BACKEND_X11, BACKEND_WAYLAND, BACKEND_MACOS})
 POINTER_PROVIDER_HELPER: str = "helper"
 POINTER_PROVIDER_GNOME_BRIDGE: str = "gnome_bridge"
 SUPPORTED_POINTER_PROVIDERS: frozenset[str] = frozenset(
@@ -100,11 +101,8 @@ def session_build(args: argparse.Namespace) -> ServerSession:
     pointerTracker: PointerTracker = PointerTracker(
         displayManager=displayManager,
         edgeThreshold=config.server.edgeThreshold,
-        velocityThreshold=config.server.velocityThreshold,
     )
-    logger.info(
-        "Pointer tracker initialized (velocity_threshold=%s)", config.server.velocityThreshold
-    )
+    logger.info("Pointer tracker initialized (edge_threshold=%s)", config.server.edgeThreshold)
     _clientPosition_validate(config)
 
     return ServerSession(
@@ -135,7 +133,6 @@ def _startupConfiguration_log(config: Config) -> None:
     logger.info("Server name: %s", config.server.name)
     logger.info("Listening on %s:%s", config.server.host, config.server.port)
     logger.info("Edge threshold: %s pixels", config.server.edgeThreshold)
-    logger.info("Velocity threshold: %s px/s (edge resistance)", config.server.velocityThreshold)
     logger.info("Display: %s", config.server.display or "$DISPLAY")
     logger.info("Max clients: %s", config.server.maxClients)
 
@@ -274,7 +271,7 @@ def backendOptions_resolve(args: argparse.Namespace, config: Config) -> ServerBa
     backendName: str = getattr(args, "backend", None) or config.backend.name or BACKEND_X11
     waylandSelected: bool = backendName.lower() == BACKEND_WAYLAND
     if backendName.lower() not in SUPPORTED_BACKENDS:
-        logger.error("Unsupported backend '%s'. Supported: x11, wayland.", backendName)
+        logger.error("Unsupported backend '%s'. Supported: x11, wayland, macos.", backendName)
         sys.exit(EXIT_FAILURE)
     logger.info("Backend: %s", backendName)
 

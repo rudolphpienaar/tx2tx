@@ -10,7 +10,7 @@ This guide is for developers onboarding to the `tx2tx` codebase and making code 
 
 - Server captures local input and controls transition state.
 - Client injects remote events into its local display/session.
-- Backend abstraction supports `x11` and `wayland`.
+- Backend abstraction supports `x11`, `wayland` and, for a server, `macos`.
 - Wayland uses a privileged helper process for capture/injection.
 
 == Fast Setup
@@ -32,6 +32,15 @@ For Wayland development:
 pip install -e ".[wayland]"
 ----
 
+For macOS development (installs pyobjc's Quartz bindings):
+
+[source,bash]
+----
+pip install -e ".[macos]"
+----
+
+The event tap needs the Accessibility permission for the program that runs it; the unit tests fake Quartz and need no permission.
+
 For GNOME truth-bridge development, review:
 
 - `gnome_extension/tx2tx-truth-bridge/README.adoc`
@@ -46,7 +55,7 @@ make typecheck
 make test
 ----
 
-Expected: all checks pass.
+Expected: all checks pass. Tests for a backend whose library is absent are skipped: the Wayland helper tests need `evdev`, which builds only on Linux, and the macOS tests need `Quartz`.
 
 == Entry Points and Module Map
 
@@ -82,6 +91,8 @@ Core supporting modules:
 - Backend abstractions: `tx2tx/input/backend.py`, `tx2tx/input/factory.py`
 - X11 backend: `tx2tx/x11/*`
 - Wayland backend/helper: `tx2tx/wayland/*`
+- macOS server backend: `tx2tx/macos/*` (`event_tap.py` is the only module that needs a permission to run)
+- Pointer tracking and edge detection: `tx2tx/input/pointer.py`
 
 == Typical Development Loops
 
@@ -101,6 +112,13 @@ Terminal A (server):
 [source,bash]
 ----
 tx2tx --backend x11
+----
+
+macOS server:
+
+[source,bash]
+----
+tx2tx --backend macos
 ----
 
 GNOME Wayland server with truth-bridge pointer telemetry:
@@ -139,6 +157,7 @@ This confirms real keyboard event capture path and shows source device nodes.
 - Keep `main.py` files thin. Server behavior goes in `loop`/`transitions`, client behavior in `runtime`/`dispatch`.
 - Prefer typed runtime contracts (`tx2tx/common/runtime_models.py`) over untyped `dict[str, Any]`.
 - Keep server state transitions explicit and testable.
+- A new backend implements the protocols in `tx2tx/input/backend.py`, including `pointerDelta_read`, and is registered in `tx2tx/input/factory.py`. Keep whatever needs the platform library in its own module, and the translation logic free of it, as `tx2tx/macos/events.py` is.
 - For Wayland helper work, preserve strict separation:
   - device discovery/classification (`device_components.py`)
   - grab tracking/refcount

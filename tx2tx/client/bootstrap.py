@@ -80,7 +80,7 @@ def configWithSettings_load(args: argparse.Namespace) -> Config:
     configPath: Path | None = Path(args.config) if args.config else None
     try:
         config: Config = ConfigLoader.configWithOverrides_load(
-            filePath=configPath, server_address=args.server, display=args.display
+            filePath=configPath, server_address=args.server, client_display=args.display
         )
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)

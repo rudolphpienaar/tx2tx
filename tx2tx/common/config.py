@@ -29,7 +29,6 @@ Dependencies:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 from pathlib import Path
 from typing import ClassVar, NotRequired, TypedDict, cast
 
@@ -37,7 +36,6 @@ import yaml
 
 KEY_COMBINATION_SEPARATOR: str = "+"
 DEFAULT_SERVER_NAME: str = "TX2TX"
-DEFAULT_VELOCITY_THRESHOLD: float = 100.0
 DEFAULT_CLIENT_POSITION: str = "west"
 DEFAULT_PANIC_KEY: str = "Scroll_Lock"
 DEFAULT_JUMP_PREFIX: str = "Ctrl+/"
@@ -128,10 +126,8 @@ class ServerConfig:
         host: Address to listen on.
         port: TCP port to listen on.
         display: X11 display name, or None for ``$DISPLAY``.
-        edgeThreshold: Distance from a screen edge, in pixels, that counts as
-            reaching it.
-        velocityThreshold: Pointer speed, in pixels per second, required to
-            cross a boundary.
+        edgeThreshold: How many pixels in from each side of the screen count
+            as its edge; one is the outermost row or column.
         pollIntervalMs: Pointer polling interval, in milliseconds.
         maxClients: Most clients that may be connected at once.
         clientPosition: Deprecated single-client position; superseded by the
@@ -143,7 +139,7 @@ class ServerConfig:
     Example:
         >>> server = ServerConfig(
         ...     name="TX2TX", host="0.0.0.0", port=24800, display=None, edgeThreshold=1,
-        ...     velocityThreshold=100.0, pollIntervalMs=20, maxClients=2,
+        ...     pollIntervalMs=20, maxClients=2,
         ...     clientPosition="west", panicKey=PanicKeyConfig(key="F12", modifiers=[]),
         ...     jumpHotkey=JumpHotkeyConfig(
         ...         enabled=False, prefixKey="/", prefixModifiers=["Ctrl"], timeoutMs=800,
@@ -160,7 +156,6 @@ class ServerConfig:
     port: int
     display: str | None
     edgeThreshold: int
-    velocityThreshold: float
     pollIntervalMs: int
     maxClients: int
     clientPosition: str
@@ -284,7 +279,8 @@ class BackendConfig:
     """Which input backend to use, and its settings, from ``backend``.
 
     Attributes:
-        name: Backend name: ``"x11"`` or ``"wayland"``.
+        name: Backend name: ``"x11"``, ``"wayland"`` or, for a server,
+            ``"macos"``.
         wayland: Settings used when the backend is Wayland.
 
     Example:
@@ -370,7 +366,9 @@ class _ServerData(TypedDict):
         port: Listening port.
         display: X11 display name.
         edge_threshold: Edge distance in pixels.
-        velocity_threshold: Crossing speed in pixels per second.
+        velocity_threshold: No longer used; accepted so that existing files
+            still load. A crossing is gated by how long the pointer stays at
+            the edge, not by its speed.
         poll_interval_ms: Polling interval in milliseconds.
         max_clients: Client limit.
         client_position: Deprecated single-client position.
@@ -513,16 +511,6 @@ class _ConfigData(TypedDict):
     backend: NotRequired[_BackendData]
 
 
-class _Absent(Enum):
-    """Marks an override that the caller did not pass at all.
-
-    ``display`` needs this because None is itself a meaningful override: it
-    selects the default display.
-    """
-
-    ABSENT = "absent"
-
-
 def _panicKey_parse(panicKeyData: str | _PanicKeyData) -> PanicKeyConfig:
     """Build the panic key from either spelling the file allows.
 
@@ -594,7 +582,6 @@ def _server_parse(serverData: _ServerData) -> ServerConfig:
         port=serverData["port"],
         display=serverData.get("display"),
         edgeThreshold=serverData["edge_threshold"],
-        velocityThreshold=serverData.get("velocity_threshold", DEFAULT_VELOCITY_THRESHOLD),
         pollIntervalMs=serverData["poll_interval_ms"],
         maxClients=serverData["max_clients"],
         clientPosition=serverData.get("client_position", DEFAULT_CLIENT_POSITION),
@@ -826,16 +813,15 @@ class ConfigLoader:
         name: str | None = None,
         host: str | None = None,
         port: int | None = None,
-        display: str | _Absent | None = _Absent.ABSENT,
+        display: str | None = None,
+        client_display: str | None = None,
         edge_threshold: int | None = None,
         overlay_enabled: bool | None = None,
         server_address: str | None = None,
     ) -> Config:
         """Load the configuration, then apply command-line overrides.
 
-        An override that is None leaves the file's value alone, except
-        ``display``: passing it at all, even as None, replaces the server's
-        display.
+        An override that is None leaves the file's value alone.
 
         Args:
             filePath: Configuration file to read. If None, the standard
@@ -843,8 +829,8 @@ class ConfigLoader:
             name: Replacement for ``server.name``.
             host: Replacement for ``server.host``.
             port: Replacement for ``server.port``.
-            display: Replacement for ``server.display``; None selects the
-                default display.
+            display: Replacement for ``server.display``.
+            client_display: Replacement for ``client.display``.
             edge_threshold: Replacement for ``server.edge_threshold``, in
                 pixels.
             overlay_enabled: Replacement for ``server.overlay_enabled``.
@@ -869,8 +855,10 @@ class ConfigLoader:
             config.server.host = host
         if port is not None:
             config.server.port = port
-        if display is not _Absent.ABSENT:
+        if display is not None:
             config.server.display = display
+        if client_display is not None:
+            config.client.display = client_display
         if edge_threshold is not None:
             config.server.edgeThreshold = edge_threshold
         if overlay_enabled is not None:

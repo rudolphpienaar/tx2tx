@@ -206,13 +206,7 @@ class SoftwareCursor:
             gc.change(foreground=1)
             pm.fill_poly(gc, X.Complex, X.CoordModeOrigin, list(ARROW_OUTLINE))
 
-            # python-xlib has spelled these constants differently between
-            # releases. ShapeSet and ShapeBounding are both 0 in the SHAPE
-            # protocol, so 0 is the fallback when neither spelling exists.
-            shapeKind = getattr(shape, "SK_Bounding", getattr(shape, "ShapeBounding", 0))
-            shapeOperation = getattr(shape, "SO_Set", getattr(shape, "ShapeSet", 0))
-
-            window.shape_mask(shapeOperation, shapeKind, 0, 0, pm)
+            window.shape_mask(shape.SO.Set, shape.SK.Bounding, 0, 0, pm)
 
             pm.free()
             logger.debug("Applied software cursor shape mask")
