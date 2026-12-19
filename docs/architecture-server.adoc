@@ -73,7 +73,7 @@ The local pointer is hidden and parked at the centre of the server's screen. `Di
 
 - X11 measures the pointer's distance from the parking position and warps it back, so no screen edge is ever reached.
 - Wayland asks the helper for raw device motion (`pointer_delta_read`), so no compositor pointer query is involved while a client has control.
-- macOS measures the pointer's distance from the anchor and warps it back, as X11 does. Withholding motion events in the event tap hides them from applications but does not stop the window server moving the pointer.
+- macOS adds up the deltas carried by the motion events its event tap withholds. A withheld motion event does not move the cursor, so the cursor stays parked and its position says nothing.
 
 The virtual pointer enters on the client's edge that faces the server, at the proportional height of the crossing. Motion that would carry it back past that edge is counted as _push_; `RETURN_PUSH_PX` consecutive pixels of push, no sooner than `REMOTE_RETURN_GUARD_SECONDS` after entering, returns control to the local desktop. The other three edges are walls.
 

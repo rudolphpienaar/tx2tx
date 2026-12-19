@@ -103,6 +103,10 @@ class TapEvent:
             right, 2 middle.
         position: Pointer location in points, for pointer kinds; the origin
             otherwise.
+        deltaX: Horizontal mouse movement in points, for motion; positive is
+            right.
+        deltaY: Vertical mouse movement in points, for motion; positive is
+            down.
         scrollContinuous: Whether a scroll comes from a device that scrolls
             by points, such as a trackpad, and not by wheel clicks.
         scrollLinesY: Vertical wheel clicks; positive is up.
@@ -122,6 +126,8 @@ class TapEvent:
     autorepeat: bool = False
     buttonNumber: int = 0
     position: Position = _ORIGIN
+    deltaX: int = 0
+    deltaY: int = 0
     scrollContinuous: bool = False
     scrollLinesY: int = 0
     scrollLinesX: int = 0

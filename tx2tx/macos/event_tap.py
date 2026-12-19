@@ -37,7 +37,7 @@ from collections import deque
 
 import Quartz
 
-from tx2tx.common.types import Position
+from tx2tx.common.types import PointerDelta, Position
 from tx2tx.input.backend import InputEvent
 from tx2tx.macos.events import TapEvent, TapEventKind, TapEventTranslator
 
@@ -130,6 +130,8 @@ def tapEvent_extract(eventType: int, event: object) -> TapEvent | None:
         flags=flags,
         position=position,
         buttonNumber=_field_read(event, Quartz.kCGMouseEventButtonNumber),
+        deltaX=_field_read(event, Quartz.kCGMouseEventDeltaX),
+        deltaY=_field_read(event, Quartz.kCGMouseEventDeltaY),
     )
 
 
@@ -163,6 +165,8 @@ class EventTap:
         self._lock: threading.Lock = threading.Lock()
         self._pointerGrabbed: bool = False
         self._keyboardGrabbed: bool = False
+        self._deltaX: int = 0
+        self._deltaY: int = 0
         self._thread: threading.Thread | None = None
         self._started: threading.Event = threading.Event()
         self._tapCreated: bool = False
@@ -229,12 +233,16 @@ class EventTap:
         """Withhold pointer events from the desktop, or stop withholding them.
 
         Args:
-            grabbed: True to withhold buttons, wheel and motion events.
+            grabbed: True to withhold buttons, wheel and motion events, and
+                to start counting mouse movement from zero.
 
         Example:
             >>> tap.pointerGrab_set(True)  # doctest: +SKIP
         """
-        self._pointerGrabbed = grabbed
+        with self._lock:
+            self._pointerGrabbed = grabbed
+            self._deltaX = 0
+            self._deltaY = 0
 
     def keyboardGrab_set(self, grabbed: bool) -> None:
         """Withhold keyboard events from the desktop, or stop withholding them.
@@ -262,6 +270,26 @@ class EventTap:
             self._events.clear()
             return events, self._translator.modifierState_get()
 
+    def pointerDelta_take(self) -> PointerDelta:
+        """Take the mouse movement withheld since the last call.
+
+        Movement is counted only while the pointer is grabbed. A withheld
+        motion event does not move the cursor, so the event's own deltas are
+        the only record of how far the mouse travelled.
+
+        Returns:
+            Movement in points; zero if the mouse has not moved.
+
+        Example:
+            >>> tap.pointerDelta_take()  # doctest: +SKIP
+            PointerDelta(dx=4, dy=-2)
+        """
+        with self._lock:
+            delta: PointerDelta = PointerDelta(dx=self._deltaX, dy=self._deltaY)
+            self._deltaX = 0
+            self._deltaY = 0
+            return delta
+
     def tapEvent_process(self, tapEvent: TapEvent) -> bool:
         """Record one tap event and decide whether the desktop receives it.
 
@@ -281,6 +309,9 @@ class EventTap:
         """
         with self._lock:
             self._events.extend(self._translator.tapEvent_translate(tapEvent))
+            if tapEvent.kind == TapEventKind.MOTION and self._pointerGrabbed:
+                self._deltaX += tapEvent.deltaX
+                self._deltaY += tapEvent.deltaY
         if tapEvent.kind.keyboardKind_check():
             return self._keyboardGrabbed
         return self._pointerGrabbed

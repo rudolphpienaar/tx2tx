@@ -110,15 +110,30 @@ class TestMacDisplayBackend:
         """Fractional pointer coordinates are truncated to whole points."""
         assert MacDisplayBackend().pointerPosition_get() == Position(x=100, y=200)
 
-    def test_pointerDeltaWarpsBack(self, recorder: _QuartzRecorder) -> None:
-        """Movement is measured from the anchor and the pointer put back."""
+    def test_pointerDeltaComesFromWithheldMotion(self, recorder: _QuartzRecorder) -> None:
+        """Movement is the sum of the deltas of motion withheld while grabbed."""
         backend = MacDisplayBackend()
+        tap = backend.eventTap_get()
         anchor = Position(x=96, y=203)
+        tap.tapEvent_process(TapEvent(kind=TapEventKind.MOTION, deltaX=50, deltaY=50))
+        backend.pointer_grab()
+        tap.tapEvent_process(TapEvent(kind=TapEventKind.MOTION, deltaX=3, deltaY=-1))
+        tap.tapEvent_process(TapEvent(kind=TapEventKind.MOTION, deltaX=1, deltaY=-2))
+
         assert backend.pointerDelta_read(anchor) == PointerDelta(dx=4, dy=-3)
-        assert recorder.pointer == anchor
-        assert recorder.calls == ["warp", "associate"]
         assert backend.pointerDelta_read(anchor) == PointerDelta(dx=0, dy=0)
-        assert recorder.calls == ["warp", "associate"]
+        assert recorder.calls == []
+
+    def test_grabStartsMovementFromZero(self, recorder: _QuartzRecorder) -> None:
+        """Movement left over from one grab is not carried into the next."""
+        backend = MacDisplayBackend()
+        tap = backend.eventTap_get()
+        backend.pointer_grab()
+        tap.tapEvent_process(TapEvent(kind=TapEventKind.MOTION, deltaX=9, deltaY=9))
+        backend.pointer_ungrab()
+        backend.pointer_grab()
+
+        assert backend.pointerDelta_read(Position(x=0, y=0)) == PointerDelta(dx=0, dy=0)
 
     def test_cursorHideAndShowAreBalanced(self, recorder: _QuartzRecorder) -> None:
         """Repeated hides and shows reach Quartz once each."""

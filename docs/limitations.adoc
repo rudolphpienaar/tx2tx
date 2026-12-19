@@ -29,6 +29,7 @@ Other limits of the macOS backend:
 - Keys are mapped by position for a US ANSI keyboard. Keys that exist only on ISO or JIS keyboards, the Fn key and the media keys are not forwarded.
 - Hiding the cursor from a process with no window relies on a window-server property that has no public header. If a release of macOS drops it, the cursor stays visible, parked at the centre of the screen, while a client has control.
 - macOS withholds keyboard events from every event tap while a password field has secure input.
+- On an Apple keyboard the top row sends media keys unless Fn is held, and media keys are not captured. The default panic key, F12, is therefore `Fn+F12` there.
 - Trackpad scrolling is converted to wheel clicks, so it is coarser on the client than on the Mac.
 
 === Wayland pointer motion is unaccelerated
