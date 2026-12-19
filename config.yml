@@ -107,7 +107,7 @@ logging:
 
 # Backend configuration (optional)
 backend:
-  # Backend name: x11 (default) or wayland
+  # Backend name: x11 (default), wayland, or macos (server only)
   name: "x11"
   wayland:
     # Command to run privileged Wayland helper (required for wayland backend)

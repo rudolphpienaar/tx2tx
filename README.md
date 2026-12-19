@@ -1,160 +1,129 @@
 # tx2tx
 
-tx2tx is a network KVM-style input sharing tool for mixed Linux desktop environments. It runs a server on your primary machine, clients on secondary machines, and forwards mouse and keyboard events across X11 and Wayland backends.
+tx2tx shares one keyboard and mouse across several machines on a network, in the manner of Synergy or Barrier. A server runs on the machine the keyboard and mouse are attached to; a client runs on each other machine and replays what the server sends. Push the pointer off an edge of the server's screen and it carries on onto the neighbouring machine.
+
+It exists for display stacks where the usual tools fail: termux-x11 on Android, Wayland sessions, Crostini and other containers, and mixtures of these with macOS.
 
 ## What It Does
 
-- Shares one local keyboard and mouse with multiple remote clients.
-- Supports X11 server/client and Wayland server (via helper) to X11 client workflows.
-- Uses named clients with physical placement (`west`, `east`, `north`, `south`) and context-aware routing.
-- Provides both edge-based transitions and prefix hotkey jumps.
-- Includes reconnect handling, panic-key recovery, and safety fallback to `CENTER`.
-
-## Why tx2tx
-
-Many software KVM tools break in constrained display stacks or mixed backend setups. tx2tx focuses on backend-specific capture/injection paths so input sharing stays reliable when environments differ across machines.
-
-## Recent Features
-
-- Wayland helper hardening for long-running sessions (reduced idle spin/runaway CPU risk).
-- Strict REMOTE transition guard: refuse REMOTE mode when required typing keyboard grab fails.
-- Scroll wheel capture/injection path for mixed backend sessions.
-- Prefix jump-hotkey flow (`Ctrl+/` then action key by default) for deterministic context switching.
-- Runtime architecture split into focused server/client modules with improved test coverage.
+- Shares the server's keyboard and mouse with named clients placed `west`, `east`, `north` or `south` of it.
+- Runs the server on X11, on Wayland (through a privileged helper) or on macOS; runs clients on X11 or Wayland.
+- Switches by pushing the pointer through a screen edge, or by a prefix hotkey (`Ctrl+/` then a target key).
+- Drives the remote pointer by the mouse's motion, so one pixel of mouse travel is one pixel on the client whatever the two screens' resolutions are.
+- Recovers by itself: a lost client, a failed send or the panic key returns control to the server's own desktop.
 
 ## Backends
 
-- `x11`: direct capture and injection with `python-xlib` and XTest.
-- `wayland`: helper-based capture/injection using `evdev` + `uinput`.
-- `macos`: server only. Capture through a Quartz event tap; no injection, so a Mac cannot be a client.
+| Backend | Server | Client | How |
+|---|---|---|---|
+| `x11` | yes | yes | `python-xlib`; pointer and keyboard grabs for capture, XTest for injection |
+| `wayland` | yes | yes | a privileged helper process: `evdev` for capture, `uinput` for injection |
+| `macos` | yes | no | a Quartz event tap for capture; there is no injection |
 
-Wayland mode requires helper access to `/dev/input/*` and `/dev/uinput` (typically via `sudo` or udev rules).
+Notes on each:
+
+- **X11** covers termux-x11, Crostini and ordinary X sessions. The client needs the XTEST extension.
+- **Wayland** needs the helper to have access to `/dev/input/*` and `/dev/uinput`, typically through `sudo` or udev rules. Server and helper must be the same tx2tx version.
+- **macOS** needs the program that runs tx2tx (your terminal) to be allowed under System Settings > Privacy & Security > Accessibility. Command is sent as Super and Option as Alt; keys are mapped by position for a US ANSI keyboard. The server's screen is the main display.
+
+## Install
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e .              # X11 server or client
+pip install -e ".[wayland]"   # adds evdev, for the Wayland backend
+pip install -e ".[macos]"     # adds pyobjc Quartz, for a macOS server
+```
 
 ## Quick Start
 
-### Wayland Server + X11 Client
+The server is the machine with the keyboard and mouse. Each client's `--name` must match a name under `clients:` in the server's `config.yml`, which is what gives it a position.
+
+### macOS server, X11 clients
 
 ```bash
-# Wayland server (Mercury-style launch)
+# On the Mac
+tx2tx --backend macos
+
+# On each client (termux-x11, or any X11 session with XTEST)
+tx2tx --server <server-ip>:24800 --name <client-name>
+```
+
+### X11 server, X11 client
+
+```bash
+tx2tx                                                   # server
+tx2tx --server <server-ip>:24800 --name <client-name>   # client
+```
+
+### Wayland server, X11 client
+
+```bash
 sudo --preserve-env=PATH,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,DISPLAY \
   tx2tx \
   --backend wayland \
   --wayland-pointer-provider helper \
   --wayland-calibrate \
-  --wayland-helper "tx2tx-wayland-helper" \
-  --host <server-ip> \
-  --port 24800
+  --wayland-helper "tx2tx-wayland-helper"
 
-# X11 client
-tx2tx --server <server-ip>:24800 --backend x11 --name <client-name>
+tx2tx --server <server-ip>:24800 --name <client-name>   # client
 ```
 
-Notes:
-- `--wayland-helper "tx2tx-wayland-helper"` is usually sufficient; width/height args are optional.
-- `--wayland-pointer-provider gnome` is available on GNOME sessions if helper pointer coords drift.
-- `--wayland-pointer-provider gnome_bridge` is available for GNOME extension-driven compositor-truth telemetry.
-- Use `--name` on clients to match names configured in `config.yml`.
+- `--wayland-pointer-provider gnome` asks GNOME Shell for the pointer position, if the helper's own estimate drifts.
+- `--wayland-pointer-provider gnome_bridge` reads it from the extension in `gnome_extension/tx2tx-truth-bridge/`, with `--wayland-gnome-bridge-socket /tmp/tx2tx-gnome-truth.sock`.
 
-### macOS Server + X11 Clients
+## Using It
 
-```bash
-# macOS server
-pip install -e ".[macos]"
-tx2tx --backend macos --host <server-ip> --port 24800
+- **Go to a client:** hold the pointer against the edge the client sits beyond. It must stay there briefly, so brushing the edge does nothing.
+- **Come back:** push the pointer back through the edge of the client's screen that faces the server. A short, deliberate push is needed; the other three edges are walls.
+- **Jump without the mouse:** `Ctrl+/` then `1` (west), `2` (east) or `0` (back to the server).
+- **If anything sticks:** the panic key, `F12` by default, returns control to the server at once. Stopping the server always releases the keyboard and mouse.
 
-# X11 client (termux-x11, for example)
-tx2tx --server <server-ip>:24800 --backend x11 --name <client-name>
-```
-
-Notes:
-- The program that runs tx2tx (your terminal) must be allowed under System Settings > Privacy & Security > Accessibility. Without it the server stops at start-up and says so.
-- Command is sent as Super and Option as Alt. Keys are mapped by position for a US ANSI keyboard.
-- The server's screen is the main display; other displays are not part of it.
-- macOS withholds the keyboard from tx2tx while a password field is focused on the Mac.
-
-### X11 Server + X11 Client
-
-```bash
-# X11 server
-tx2tx --backend x11 --host <server-ip> --port 24800
-
-# X11 client
-tx2tx --server <server-ip>:24800 --backend x11 --name <client-name>
-```
-
-### Install
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e .
-```
-
-For Wayland support:
-
-```bash
-pip install -e ".[wayland]"
-```
-
-For a macOS server:
-
-```bash
-pip install -e ".[macos]"
-```
+While a client has control, the server's own pointer is hidden and held at the centre of its screen.
 
 ## Configuration
 
-See `config.yml` for defaults. Key areas:
-- `clients`: named client layout and positions.
-- `server.jump_hotkey`: prefix-based context jumps (default mapping `1/2/0`).
-- `server.panic_key`: immediate return-to-center safety key.
-- `backend`: backend selection and Wayland helper configuration.
+`config.yml` holds the defaults; command-line flags override it. The parts most often changed:
 
-CLI flags override config values.
+- `clients`: each client's name and position.
+- `server.edge_threshold`: how many pixels in from each side of the screen count as its edge. `1` is the outermost row or column.
+- `server.jump_hotkey`: the prefix and the target keys.
+- `server.panic_key`: the key that returns control to the server.
+- `backend.name`: `x11`, `wayland` or, for a server, `macos`; `backend.wayland` holds the helper settings.
+- `client.server_address`, `client.display`: where a client connects and which X display it injects into.
 
-GNOME truth bridge mode (authoritative compositor coordinates):
+`server.velocity_threshold`, found in older files, is accepted and ignored: a crossing is decided by how long the pointer stays at the edge, not by its speed.
 
-```bash
-tx2tx \
-  --backend wayland \
-  --wayland-pointer-provider gnome_bridge \
-  --wayland-gnome-bridge-socket /tmp/tx2tx-gnome-truth.sock \
-  --wayland-helper "tx2tx-wayland-helper"
-```
-
-Reference extension scaffold:
-
-- `gnome_extension/tx2tx-truth-bridge/`
+Run `tx2tx --help` for the flags. `--server HOST:PORT` selects client mode; without it tx2tx runs as a server.
 
 ## Project Structure
 
 ```
 tx2tx/
-├── docs/                  # Architecture and overview docs
-├── tx2tx/
-│   ├── client/            # Client implementation
-│   ├── server/            # Server implementation
-│   ├── protocol/          # Message definitions and serialization
-│   ├── common/            # Shared types and settings
-│   ├── x11/               # X11 backend
-│   ├── wayland/           # Wayland backend + helper daemon
-│   └── input/             # Backend factory and interfaces
+├── config.yml             # Default configuration
+├── docs/                  # Architecture, quick start, testing, limitations
+├── gnome_extension/       # GNOME Shell extension for the gnome_bridge provider
+├── tests/                 # Unit tests
+└── tx2tx/
+    ├── server/            # Session, polling loop, transitions, hotkeys, network
+    ├── client/            # Receive loop, message dispatch, network
+    ├── protocol/          # Message definitions and serialization
+    ├── common/            # Config, shared types, settings, logging
+    ├── input/             # Backend protocols, factory, pointer tracker
+    ├── x11/               # X11 backend
+    ├── wayland/           # Wayland backend and its helper daemon
+    └── macos/             # macOS server backend
 ```
-
-## Notes
-
-- tx2tx started as a termux-x11 experiment, but the current architecture targets broader mixed X11/Wayland use.
-- Wayland helper support is platform/compositor dependent and still more constrained than pure X11 paths.
 
 ## Documentation
 
-- `docs/quickstart.md`
-- `docs/testing.md`
-- `docs/overview.adoc`
-- `docs/architecture.adoc`
-- `docs/devstart.adoc`
-- `docs/problem.adoc`
-- `docs/limitations.adoc`
+- `docs/quickstart.md`: install, run, configure, troubleshoot.
+- `docs/testing.md`: checking a server and client by hand.
+- `docs/overview.adoc`, `docs/problem.adoc`: what tx2tx is for.
+- `docs/architecture.adoc`: the server and client designs, with a document for each.
+- `docs/limitations.adoc`: what does not work, or works only in part.
+- `docs/devstart.adoc`, `CONTRIBUTING.md`: working on the code.
 
 ## License
 

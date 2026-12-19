@@ -1,159 +1,93 @@
-# Testing tx2tx Between Two Displays
+# Testing tx2tx by Hand
 
-This guide explains how to test tx2tx with two actual termux-x11 instances.
+The unit tests (`make test`) fake every display, so they cannot show that a pointer really crosses from one screen to another. This guide is the manual check for that, with a real server and a real client.
 
-## Prerequisites
+## What You Need
 
-- Two Android devices, OR
-- One Android device with split-screen capability, OR
-- One Android device where you can run two termux-x11 instances
+- A server machine with the keyboard and mouse: X11, Wayland or macOS.
+- A client machine with an X11 session that has the XTEST extension (termux-x11, or any Linux X session), or a Wayland session with the helper.
+- Both on the same network, with the server's port (24800 by default) reachable from the client.
+- tx2tx installed on both. They need not be the same version: the messages between them have not changed.
 
-## Method 1: Two Separate Devices
-
-### Device 1 (Server)
-
-1. Start termux-x11 and open a terminal
-2. Navigate to the tx2tx directory:
-   ```bash
-   cd ~/src/tx2tx
-   ```
-
-3. Find your IP address:
-   ```bash
-   ip addr show wlan0 | grep inet
-   ```
-   Note the IP (e.g., 192.168.1.100)
-
-4. Start the server:
-   ```bash
-   tx2tx
-   ```
-
-5. You should see:
-   ```
-   INFO - tx2tx server v0.1.0
-   INFO - Listening on 0.0.0.0:24800
-   INFO - Screen geometry: 2960x1848
-   INFO - Server running. Press Ctrl+C to stop.
-   ```
-
-### Device 2 (Client)
-
-1. Start termux-x11 and open a terminal
-2. Navigate to the tx2tx directory:
-   ```bash
-   cd ~/src/tx2tx
-   ```
-
-3. Connect to the server (replace with Device 1's IP):
-   ```bash
-   tx2tx --server 192.168.1.100:24800
-   ```
-
-4. You should see:
-   ```
-   INFO - tx2tx client v0.1.0
-   INFO - Connecting to 192.168.1.100:24800
-   INFO - Screen geometry: 2960x1848
-   INFO - XTest extension verified, event injection ready
-   INFO - Connected to server
-   INFO - Client running. Press Ctrl+C to stop.
-   ```
-
-### Testing the Connection
-
-1. On Device 1 (Server), move your cursor to the edge of the screen
-2. Watch the server log - you should see:
-   ```
-   INFO - Boundary crossed: right at (2959, 924)
-   INFO - Switched to REMOTE control
-   ```
-
-3. On Device 2 (Client), you should see:
-   ```
-   INFO - Received screen_leave from server
-   INFO - Server lost control at right edge (2959, 924)
-   ```
-
-4. On Device 2, the cursor should now be moving as you move the cursor on Device 1
-
-## Method 2: Same Device, Two termux-x11 Instances
-
-Some Android launchers allow running multiple instances of the same app:
-
-1. Open termux-x11 (Instance 1)
-2. Start the server as above
-3. Use your launcher's multi-window or app cloning feature to open termux-x11 again (Instance 2)
-4. Connect the client to localhost:24800
-
-## Method 3: Single Display Test (Proof of Concept)
-
-You can test on a single display to verify the components work:
+Check the client's X server before starting:
 
 ```bash
-cd ~/src/tx2tx
-
-# Terminal 1: Start server
-tx2tx
-
-# Terminal 2: Start client (in another terminal session)
-tx2tx --server localhost:24800
+echo "DISPLAY=$DISPLAY  XDG_SESSION_TYPE=$XDG_SESSION_TYPE"
+xdpyinfo | grep -Ei 'XTEST|dimensions'
 ```
 
-This proves:
-- Network communication works
-- Boundary detection works
-- Event injection works (you'll see the cursor jumping as events are injected)
+`XTEST` must be listed.
 
-However, for the intended use case (seamless cursor transition between screens), you need two actual displays.
+## 1. Start the Server
 
-## Expected Behavior (Full MVP)
+Give the client a name and a side in the server's `config.yml`:
 
-When working correctly between two displays:
+```yaml
+clients:
+  - name: "tablet"
+    position: "west"
+```
 
-1. **Initial State**: Cursor on Server display, Client display idle
-2. **Boundary Cross**: Move cursor off the right edge of Server
-3. **Transition**:
-   - Server detects boundary crossing
-   - Server sends screen_leave message to Client
-   - Server switches to REMOTE mode
-   - Server starts sending all mouse movements to Client
-4. **Remote Control**:
-   - Client receives mouse movement events
-   - Client injects events into its X11 display
-   - Cursor appears and moves on Client display
-5. **Return** (TODO):
-   - When cursor crosses back to Server edge on Client
-   - Client notifies Server
-   - Server switches back to LOCAL mode
-   - Cursor returns to Server display
+Then start it with the backend for that machine:
+
+```bash
+tx2tx                      # X11
+tx2tx --backend macos      # macOS; the terminal needs the Accessibility permission
+```
+
+For Wayland, see the quick start. The server logs its backend, its screen size and the clients it expects, and then waits.
+
+## 2. Start the Client
+
+```bash
+tx2tx --server <server-ip>:24800 --name tablet
+```
+
+The client logs `Connected to server`, `Input injection ready` and `Client running`. The server logs `Client connected`.
+
+## 3. Check Each Behaviour
+
+Work down this list. `--debug` on the server shows every decision it makes.
+
+| Step | Do this | Expect |
+|---|---|---|
+| Enter | Hold the pointer against the server's west edge | After a moment the pointer appears at the client's east edge, level with where it left. The server logs `[ENTER] tablet at (...)`. |
+| Motion | Move the mouse | The client's pointer follows, one pixel for one pixel. The server's own pointer is hidden. |
+| Walls | Push into the client's top, bottom and far edges | The pointer stops at each. |
+| Buttons | Click, double-click, drag, right-click | Each acts on the client, where the pointer is. |
+| Wheel | Scroll both ways | The client scrolls. |
+| Keys | Type letters, digits, punctuation, shifted characters; use Ctrl and Alt shortcuts | Each arrives as typed. Nothing reaches the server's desktop. |
+| Return | Push the pointer through the client's east edge | Control returns: the server's pointer reappears just inside its west edge. The server logs `[BOUNDARY] Returning from WEST`. |
+| Hotkey | `Ctrl+/` then `1`; then `Ctrl+/` then `0` | Control jumps to the west client and back, with no pointer movement. |
+| Panic key | Enter the client, press `F12` | Control returns at once. |
+| Lost client | Enter the client, then stop the client | The server returns control to its own desktop by itself. |
+| Reconnect | Start the client again | It connects, and entering works as before. |
+
+For a client placed `east`, swap east and west above; the hotkey target is `2`.
+
+## Things to Watch For
+
+- **No held keys after a return.** Hold Shift, enter the client, release Shift there, return: the server must not think Shift is still down, and the client must not either.
+- **No replay.** Type on the server while it has control, then enter the client: none of that typing should arrive on the client.
+- **No drift.** Move the pointer around the client for a minute and return. Entering again should put it level with where it left, not somewhere left over from before.
+- **Unaccelerated motion on Wayland servers.** The remote pointer may feel slower than the local one; see `docs/limitations.adoc`.
 
 ## Troubleshooting
 
-### Server won't start
-- Check if port 24800 is already in use: `netstat -ln | grep 24800`
-- Use a different port: `--port 24801`
+- **Server will not start: port in use.** Another server is running. Stop it, or use `--port`.
+- **Client cannot connect.** Check the address, that the two machines can reach each other (`ping`), and any firewall on the server.
+- **Nothing happens at the edge.** The client's `--name` must match the `clients:` entry exactly, and the server must show it as connected. The pointer must stay on the edge briefly.
+- **Pointer enters but does not move on the client.** The client's X server is not accepting injected motion. Under a Wayland compositor that runs X applications individually (rootless Xwayland), XTEST reaches X applications but does not move the compositor's cursor; run the client in a full X session.
+- **Keys arrive wrong on the client.** Note which keys, and the keyboard layouts of both machines: keys travel by position, so each side applies its own layout.
+- **Stuck on the client.** Press the panic key; failing that, stop the server, which always releases the keyboard and mouse.
 
-### Client can't connect
-- Verify server IP address
-- Check both devices are on same network
-- Try `ping <server-ip>` from client device
-- Check firewall settings
+## Trying It on One Machine
 
-### Cursor doesn't move on client
-- Verify XTest extension: Should see "XTest extension verified" in client log
-- Check client is receiving events: Look for "Received mouse_event" in logs
-- Verify X11 permissions
+A server and a client on the same X display prove only that they connect and exchange messages:
 
-### Boundary detection not working
-- Check edge_threshold in config.yml
-- Move cursor slowly to the very edge
-- Check server logs for "Boundary crossed" messages
+```bash
+tx2tx                                         # terminal 1
+tx2tx --server localhost:24800 --name tablet  # terminal 2
+```
 
-## Current Limitations
-
-- Mouse stays visible on server in REMOTE mode (cursor hiding not implemented)
-- No return path (stuck in REMOTE mode, need to restart)
-- Only mouse movement events (no clicks yet)
-- No keyboard events
-- Single client only
+The client would inject into the display the server is capturing from, so pointer behaviour means nothing in this arrangement.

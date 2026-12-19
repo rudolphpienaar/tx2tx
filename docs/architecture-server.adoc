@@ -37,8 +37,9 @@ loopTick_process:
   accept connections, handle received messages
   stop if --die-on-disconnect and a client has gone
   if no client connected: sleep, done
-  sample pointer position and velocity
   if context == CENTER:
+    sample pointer position
+    read captured events (always, so none is left to replay later)
     jump hotkey, else centerContext_process (edge detection)
   else:
     remoteContext_process
@@ -59,6 +60,10 @@ read captured events
   panic key pressed?                   (yes  -> revert)
   forward key and button events        (send failed -> revert)
 ----
+
+=== Edge Detection
+
+The outermost `server.edge_threshold` rows or columns of pixels on each side are that side's edge. `PointerTracker.boundary_detect` reports a crossing only after the pointer has been on the same edge for `EDGE_CONFIRMATION_SAMPLES` consecutive ticks and for `EDGE_DWELL_SECONDS`, so one jumped coordinate or a brush against the edge does not switch screens. Speed is not consulted.
 
 === Relative Motion
 

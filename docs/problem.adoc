@@ -9,6 +9,7 @@ The project targets practical interoperability between:
 - X11 to X11
 - Wayland (capture side) to X11 (injection side)
 - Mixed desktop/containerized Linux setups (for example, host Linux + Crostini/container sessions)
+- macOS (capture side) to X11 (injection side), including termux-x11 on Android
 
 == Why Existing Tools Often Fail Here
 
@@ -30,7 +31,7 @@ In real-world Linux setups, these assumptions fail:
 
 === 1. Explicit transition model instead of implicit focus hacks
 
-The server owns a state machine (`CENTER` vs remote context like `EAST/WEST/NORTH/SOUTH`) driven by pointer boundary crossing and velocity checks.
+The server owns a state machine (`CENTER` vs remote context like `EAST/WEST/NORTH/SOUTH`) driven by sustained pointer contact with a screen edge, or by a hotkey. While a client has control the server tracks a virtual pointer on that client's screen and moves it by the local mouse's motion.
 
 This avoids fragile assumptions about window focus events.
 
@@ -40,6 +41,7 @@ This avoids fragile assumptions about window focus events.
 
 - X11 path uses X11 APIs/XTest for capture/injection.
 - Wayland path uses a helper process with explicit evdev/uinput operations.
+- macOS path uses a Quartz event tap, and is capture-only.
 
 === 3. Narrow protocol and controllable runtime behavior
 

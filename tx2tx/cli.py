@@ -51,7 +51,7 @@ def arguments_parse() -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(
         prog="tx2tx",
-        description="Share mouse/keyboard across networked X11 and Wayland backends",
+        description="Share mouse/keyboard across networked X11, Wayland and macOS machines",
     )
 
     parser.add_argument("--version", action="version", version=f"tx2tx {BUILD_LABEL}")

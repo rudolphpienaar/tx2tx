@@ -52,6 +52,10 @@ Client injection logic is backend-specific but architecturally consistent:
 
 The client should not reinterpret server context; it applies received intent.
 
+A key arrives as an X11 keycode with, usually, an X11 keysym, whatever kind of machine the server is. The X11 injector looks the keysym up in its own keyboard mapping and falls back to the keycode. The Wayland injector converts to a Linux evdev code before handing the key to the helper: by keysym first, otherwise the keycode less 8.
+
+Pointer positions arrive as fractions of the client's screen, which the client multiplies by its own size.
+
 == 5. Software Cursor Behavior
 
 When software cursor mode is active, cursor rendering is local to the client and must respond to server position events and hide commands. Cursor lifecycle belongs to client runtime/UI handling, not server transition policy.
@@ -59,6 +63,8 @@ When software cursor mode is active, cursor rendering is local to the client and
 == 6. Failure Semantics
 
 Client failures are handled as endpoint failures: connection loss, injection exceptions, or backend unavailability should close/tear down cleanly and report state to logs. Recovery authority remains server-side.
+
+Bad data is not an endpoint failure. A line that is not a message, and a message whose payload lacks what its type needs, are logged and skipped; the messages after it are still applied. Text is decoded incrementally, so a character split between two reads is completed by the second. A reconnect starts with an empty receive buffer.
 
 == 7. Testing Focus
 

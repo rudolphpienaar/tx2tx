@@ -1,5 +1,7 @@
 = tx2tx Foundational Rewrite Plan
 
+NOTE: Historical. This describes a rewrite planned in February 2026. The server has since been rebuilt along different lines; the current design is in link:architecture-server.adoc[Server Architecture].
+
 == Goal
 
 Stabilize `tx2tx` by replacing the current drift-prone mixed control flow with a deterministic architecture where:

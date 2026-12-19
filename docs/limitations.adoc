@@ -18,6 +18,27 @@ Impact:
 - Setup complexity is higher than X11.
 - Misconfigured permissions can produce partial functionality (for example, mouse works but keyboard does not).
 
+=== macOS is a server only
+
+There is no injector for macOS, so a Mac cannot be a client.
+
+Other limits of the macOS backend:
+
+- The program that runs tx2tx must hold the Accessibility permission, or the event tap cannot be created.
+- The server's screen is the main display. A pointer on another display has coordinates outside it, so a client cannot be placed beyond a secondary display.
+- Keys are mapped by position for a US ANSI keyboard. Keys that exist only on ISO or JIS keyboards, the Fn key and the media keys are not forwarded.
+- Hiding the cursor from a process with no window relies on a window-server property that has no public header. If a release of macOS drops it, the cursor stays visible, parked at the centre of the screen, while a client has control.
+- macOS withholds keyboard events from every event tap while a password field has secure input.
+- Trackpad scrolling is converted to wheel clicks, so it is coarser on the client than on the Mac.
+
+=== Wayland pointer motion is unaccelerated
+
+While a client has control, a Wayland server reads raw device motion from the helper. The desktop's pointer-acceleration setting does not apply, so the pointer may feel slower on the client than on the server. A device that reports absolute positions, such as a touchpad in absolute mode or a tablet, contributes the difference between positions, so lifting a finger and landing elsewhere moves the remote pointer by that distance.
+
+=== Wayland server and helper must match
+
+The server and its helper exchange commands by name. A server that asks an older helper for pointer motion is refused and hands control straight back.
+
 === Compositor-dependent cursor behavior
 
 Cursor hide/warp behavior differs by compositor/session. Some environments ignore or reinterpret operations that work in others.
@@ -45,6 +66,14 @@ Impact:
 - Extension lifecycle (enabled/disabled/restarted) directly affects provider availability.
 
 == 2. Functional Limitations
+
+=== Input only
+
+Clipboard contents, drag-and-drop and files are not shared. Only pointer motion, buttons, wheel and keys travel.
+
+=== Keys are sent by position
+
+A key travels as the unshifted symbol of the physical key, with modifiers sent as their own keys. Two machines with different keyboard layouts therefore agree on which key was pressed, and each applies its own layout to it.
 
 === Layout support is strongest for cardinal directions
 
@@ -75,7 +104,7 @@ Impact:
 
 === Timing-sensitive transitions
 
-Transition handling includes hysteresis, velocity checks, and temporary enforcement windows. These are necessary but can be sensitive to machine load and compositor behavior.
+Transition handling depends on timing: the pointer must dwell at an edge before a client is entered, and a return is refused for a short guard period after entering. These are necessary but can be sensitive to machine load and compositor behavior.
 
 Impact:
 
@@ -114,7 +143,7 @@ Impact:
 - Validate capture path first using `tx2tx.wayland.keyboard_probe`.
 - Keep a known-good, minimal topology while debugging.
 - Use typed runtime options and explicit config values.
-- Run `ruff` and unit tests before and after runtime-path changes.
+- Run `make lint`, `make typecheck` and `make test` before and after runtime-path changes.
 - Treat Wayland permissions and device ownership as first-class deployment prerequisites.
 - For GNOME Wayland, prefer `gnome_bridge` over helper-integrated pointer coordinates when edge drift appears.
 
