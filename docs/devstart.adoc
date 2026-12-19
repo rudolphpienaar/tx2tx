@@ -41,8 +41,9 @@ For GNOME truth-bridge development, review:
 
 [source,bash]
 ----
-./.venv/bin/ruff check tx2tx
-./.venv/bin/pytest -q tests/unit
+make lint
+make typecheck
+make test
 ----
 
 Expected: all checks pass.
@@ -55,30 +56,29 @@ Thin CLI entry modules:
 - `tx2tx/server/main.py`
 - `tx2tx/client/main.py`
 
-Runtime logic modules:
+Server modules (`tx2tx/server/`):
 
-- `tx2tx/server/runtime.py`
-- `tx2tx/server/server_runtime_coordinator.py`
-- `tx2tx/server/runtime_loop.py`
-- `tx2tx/server/transition_state.py`
-- `tx2tx/server/jump_hotkey_state.py`
-- `tx2tx/server/recovery_state.py`
-- `tx2tx/server/server_handshake.py`
-- `tx2tx/server/server_cli.py`
-- `tx2tx/server/server_logging.py`
-- `tx2tx/server/bootstrap.py`
-- `tx2tx/client/runtime.py`
-- `tx2tx/client/client_cli.py`
-- `tx2tx/client/client_logging.py`
-- `tx2tx/client/client_dispatch.py`
-- `tx2tx/client/client_runtime_coordinator.py`
-- `tx2tx/client/bootstrap.py`
+- `bootstrap.py`: config, backend selection, session construction
+- `session.py`, `state.py`: the session object and its mutable state
+- `loop.py`: one tick of the polling loop
+- `transitions.py`: entering, working in and leaving a remote context
+- `placement.py`: pure transition geometry
+- `hotkey.py`, `keys.py`: jump hotkey, panic key and key-name tables
+- `handshake.py`: messages received from clients
+- `cli.py`: stand-alone server command line
+
+Client modules (`tx2tx/client/`):
+
+- `runtime.py`: startup sequence and the receive/inject loop
+- `bootstrap.py`: config loading and backend preparation
+- `dispatch.py`: protocol message to injected event
+- `cli.py`: stand-alone client command line
 
 Core supporting modules:
 
 - Network: `tx2tx/server/network.py`, `tx2tx/client/network.py`
 - Protocol: `tx2tx/protocol/message.py`
-- Shared config/types: `tx2tx/common/config.py`, `tx2tx/common/types.py`, `tx2tx/common/runtime_models.py`
+- Shared config/types/logging: `tx2tx/common/config.py`, `tx2tx/common/types.py`, `tx2tx/common/runtime_models.py`, `tx2tx/common/logging_setup.py`
 - Backend abstractions: `tx2tx/input/backend.py`, `tx2tx/input/factory.py`
 - X11 backend: `tx2tx/x11/*`
 - Wayland backend/helper: `tx2tx/wayland/*`
@@ -89,8 +89,9 @@ Core supporting modules:
 
 [source,bash]
 ----
-./.venv/bin/ruff check tx2tx
-./.venv/bin/pytest -q tests/unit
+make lint
+make typecheck
+make test
 ----
 
 === 2. Server/client manual loop
@@ -135,7 +136,7 @@ This confirms real keyboard event capture path and shows source device nodes.
 
 == Architecture Notes for New Changes
 
-- Keep `main.py` files thin. Put behavior in `runtime`/`bootstrap` modules.
+- Keep `main.py` files thin. Server behavior goes in `loop`/`transitions`, client behavior in `runtime`/`dispatch`.
 - Prefer typed runtime contracts (`tx2tx/common/runtime_models.py`) over untyped `dict[str, Any]`.
 - Keep server state transitions explicit and testable.
 - For Wayland helper work, preserve strict separation:
@@ -147,8 +148,8 @@ This confirms real keyboard event capture path and shows source device nodes.
 
 Before proposing changes:
 
-- `ruff check` is clean.
-- `pytest -q tests/unit` passes.
+- `make lint` and `make typecheck` are clean (see `CONTRIBUTING.md`).
+- `make test` passes.
 - Behavior changes are traceable in docs or tests.
 - New runtime options are typed and documented.
 
@@ -160,4 +161,3 @@ Before proposing changes:
 - `docs/architecture-client.adoc`
 - `docs/problem.adoc`
 - `docs/limitations.adoc`
-- `docs/REFACTOR_MAP.md`

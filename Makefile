@@ -5,13 +5,15 @@
 #   make dev       - Install in editable mode with dev dependencies
 #   make install   - Install package
 #   make test      - Run tests
-#   make lint      - Run linters
+#   make lint      - Run ruff and the style-guide checks
 #   make clean     - Remove build artifacts
 
 VENV_DIR := .venv
 VENV_BIN := $(VENV_DIR)/bin
 UV ?= uv
 REQUIREMENTS := requirements.txt
+STYLE_CHECK := scripts/style_check.py
+LINT_PATHS := tx2tx tests scripts
 
 .PHONY: help venv dev install test lint format typecheck clean purge shell
 
@@ -22,8 +24,8 @@ help:
 	@echo "  make install    - Install package (production)"
 	@echo "  make shell      - Start shell with activated virtual environment"
 	@echo "  make test       - Run pytest"
-	@echo "  make lint       - Run ruff linter"
-	@echo "  make format     - Run black formatter"
+	@echo "  make lint       - Run ruff check, ruff format --check and style_check"
+	@echo "  make format     - Run ruff formatter and import sorting"
 	@echo "  make typecheck  - Run mypy type checker"
 	@echo "  make clean      - Remove build artifacts"
 	@echo "  make purge      - Remove build artifacts AND virtual environment"
@@ -33,8 +35,8 @@ venv:
 	@echo "Virtual environment created. Activate with: source $(VENV_BIN)/activate"
 
 dev: venv
-	$(VENV_BIN)/pip install -e ./
-	@echo "Installed tx2tx in editable mode"
+	$(VENV_BIN)/pip install -e "./[dev]"
+	@echo "Installed tx2tx in editable mode with dev dependencies"
 
 install: venv
 	$(VENV_BIN)/pip install ./
@@ -44,10 +46,13 @@ test:
 	$(VENV_BIN)/pytest -q
 
 lint:
-	$(VENV_BIN)/ruff check .
+	$(VENV_BIN)/ruff check $(LINT_PATHS)
+	$(VENV_BIN)/ruff format --check $(LINT_PATHS)
+	$(VENV_BIN)/python $(STYLE_CHECK) $(LINT_PATHS)
 
 format:
-	$(VENV_BIN)/black .
+	$(VENV_BIN)/ruff check --fix $(LINT_PATHS)
+	$(VENV_BIN)/ruff format $(LINT_PATHS)
 
 typecheck:
 	$(VENV_BIN)/mypy tx2tx

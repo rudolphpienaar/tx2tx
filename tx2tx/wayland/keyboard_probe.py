@@ -1,139 +1,202 @@
-"""Wayland keyboard capture probe using the existing helper pipeline."""
+"""Diagnostic: grab the keyboards through the helper and print what is captured.
+
+When keys do not reach the remote machine on Wayland, the first question is
+whether the helper captures them at all. This command starts the helper
+exactly as tx2tx would, grabs the keyboards, and prints one line per key
+press and release until interrupted or timed out. While it runs, the grabbed
+keyboards do not type into the local session.
+
+Key components:
+    - ProbeConfig: the probe's command-line settings.
+    - KeyboardProbe: grabs the keyboards and prints captured key events.
+    - arguments_parse: command line to ``ProbeConfig``.
+    - main: command-line entry point.
+
+Typical usage:
+    python -m tx2tx.wayland.keyboard_probe --helper "sudo tx2tx-wayland-helper" --timeout 10
+
+Dependencies:
+    A working helper command (see ``tx2tx.wayland.helper_daemon``). Intervals
+    and timeouts are seconds. Exits 0 after a clean run and 2 if no keyboard
+    could be grabbed.
+"""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import signal
 import sys
 import time
 from dataclasses import dataclass
+from types import FrameType
 
 from tx2tx.wayland.helper import WaylandHelperClient
+from tx2tx.wayland.protocol import InputEventBatch, KeyboardGrabSummary, KeyRecord
+
+EXIT_CLEAN: int = 0
+EXIT_NOTHING_GRABBED: int = 2
+POLL_INTERVAL_SECONDS: float = 0.01
+_TIMESTAMP_FORMAT: str = "%Y-%m-%d %H:%M:%S"
 
 
 @dataclass
 class ProbeConfig:
-    """Runtime configuration for the keyboard probe."""
+    """Runtime configuration for the keyboard probe.
 
-    helper_command: str
-    poll_interval_sec: float
-    timeout_sec: float | None
+    Attributes:
+        helperCommand: Command line that starts the helper.
+        pollIntervalSec: Pause between two reads of the helper's event
+            queue, in seconds.
+        timeoutSec: Run time after which the probe stops by itself, in
+            seconds, or None to run until interrupted.
+
+    Example:
+        >>> ProbeConfig("tx2tx-wayland-helper", pollIntervalSec=0.01, timeoutSec=None)
+        ProbeConfig(helperCommand='tx2tx-wayland-helper', pollIntervalSec=0.01, timeoutSec=None)
+    """
+
+    helperCommand: str
+    pollIntervalSec: float
+    timeoutSec: float | None
 
 
 class KeyboardProbe:
-    """Probe that grabs keyboard devices and streams captured key events."""
+    """Grabs the keyboards through the helper and prints captured key events.
+
+    Example:
+        >>> probe = KeyboardProbe(ProbeConfig("tx2tx-wayland-helper", 0.01, 5.0))
+        >>> probe.probe_run()  # doctest: +SKIP
+        0
+    """
 
     def __init__(self, config: ProbeConfig) -> None:
-        """
-        Initialize keyboard probe.
+        """Prepare the probe; the helper is not started yet.
 
         Args:
-            config: Probe runtime configuration.
+            config: Probe settings.
         """
         self._config: ProbeConfig = config
-        self._helper: WaylandHelperClient = WaylandHelperClient(config.helper_command)
+        self._helper: WaylandHelperClient = WaylandHelperClient(config.helperCommand)
         self._running: bool = True
-        self._start_time_monotonic: float = time.monotonic()
+        self._startTimeMonotonic: float = time.monotonic()
 
-    def signalHandle_requestStop(self, signum: int, _frame) -> None:
-        """
-        Request clean shutdown on POSIX signal.
+    def signalHandle_requestStop(self, signum: int, _frame: FrameType | None) -> None:
+        """Ask the probe loop to stop; installed as a signal handler.
 
         Args:
-            signum: Received signal number.
-            _frame: Python frame object (unused).
+            signum: Number of the signal received. Not used.
+            _frame: Stack frame the signal interrupted. Not used.
+
+        Example:
+            >>> probe = KeyboardProbe(ProbeConfig("tx2tx-wayland-helper", 0.01, None))
+            >>> signal.signal(signal.SIGINT, probe.signalHandle_requestStop)  # doctest: +SKIP
         """
         _ = signum
         self._running = False
 
-    def run(self) -> int:
-        """
-        Start probe loop.
+    def probe_run(self) -> int:
+        """Start the helper, grab the keyboards and print key events.
+
+        Runs until a signal handler asks it to stop or the configured timeout
+        passes. The grab is not released here; call ``probe_close``.
 
         Returns:
-            Process exit code.
+            ``EXIT_CLEAN`` after a normal run, ``EXIT_NOTHING_GRABBED`` if no
+            keyboard was newly grabbed.
+
+        Raises:
+            RuntimeError: If the helper cannot be started or its connection
+                fails.
+
+        Example:
+            >>> probe = KeyboardProbe(ProbeConfig("tx2tx-wayland-helper", 0.01, 5.0))
+            >>> probe.probe_run()  # doctest: +SKIP
+            0
         """
         self._helper.connection_establish()
 
-        grab_result: dict[str, int | list[str]] = self._helper.keyboard_grab()
-        grabbed_count: int = int(grab_result.get("grabbed", 0))
-        failed_count: int = int(grab_result.get("failed", 0))
-        grabbed_devices: list[str] = list(grab_result.get("grabbed_devices", []))
-        failed_devices: list[str] = list(grab_result.get("failed_devices", []))
+        grabResult: KeyboardGrabSummary = self._helper.keyboard_grab()
+        grabbedCount: int = grabResult.grabbed
+        failedCount: int = grabResult.failed
+        grabbedDevices: list[str] = grabResult.grabbedDevices
+        failedDevices: list[str] = grabResult.failedDevices
 
         print(
-            f"[KEYBOARD_GRAB] grabbed={grabbed_count} failed={failed_count}",
+            f"[KEYBOARD_GRAB] grabbed={grabbedCount} failed={failedCount}",
             flush=True,
         )
-        print(f"[KEYBOARD_GRAB] grabbed_devices={grabbed_devices}", flush=True)
-        print(f"[KEYBOARD_GRAB] failed_devices={failed_devices}", flush=True)
+        print(f"[KEYBOARD_GRAB] grabbed_devices={grabbedDevices}", flush=True)
+        print(f"[KEYBOARD_GRAB] failed_devices={failedDevices}", flush=True)
 
-        if grabbed_count <= 0:
+        if grabbedCount <= 0:
             print(
                 "[ERROR] No keyboard devices grabbed. Key capture will not work.",
                 file=sys.stderr,
                 flush=True,
             )
-            return 2
+            return EXIT_NOTHING_GRABBED
 
         while self._running:
             if self._timeoutExceeded_check():
                 self._running = False
                 break
-            events, modifier_state = self._helper.inputEvents_read()
-            for event in events:
-                event_type: str = str(event.get("event_type", "unknown"))
-                if not event_type.startswith("key_"):
+            batch: InputEventBatch = self._helper.inputEvents_read()
+            for record in batch.events:
+                if not isinstance(record, KeyRecord):
                     continue
-                keycode: int | None = (
-                    int(event["keycode"]) if event.get("keycode") is not None else None
-                )
-                state_value: int = (
-                    int(event["state"]) if event.get("state") is not None else modifier_state
-                )
-                source_device: str = str(event.get("source_device", "unknown"))
-                timestamp: str = time.strftime("%Y-%m-%d %H:%M:%S")
+                stateValue: int = record.state if record.state is not None else batch.modifierState
+                timestamp: str = time.strftime(_TIMESTAMP_FORMAT)
                 print(
-                    f"{timestamp} [{event_type}] keycode={keycode} state=0x{state_value:x} device={source_device}",
+                    f"{timestamp} [{record.eventType.value}] keycode={record.keycode} "
+                    f"state=0x{stateValue:x} device={record.sourceDevice}",
                     flush=True,
                 )
-            time.sleep(self._config.poll_interval_sec)
+            time.sleep(self._config.pollIntervalSec)
 
-        return 0
+        return EXIT_CLEAN
 
     def _timeoutExceeded_check(self) -> bool:
-        """
-        Check whether probe runtime exceeded configured timeout.
+        """Report whether the probe has run for its configured timeout.
 
         Returns:
-            True when timeout has elapsed, otherwise False.
+            True once the timeout has passed; always False without one.
         """
-        timeout_sec: float | None = self._config.timeout_sec
-        if timeout_sec is None:
+        timeoutSec: float | None = self._config.timeoutSec
+        if timeoutSec is None:
             return False
-        current_time: float = time.monotonic()
-        elapsed_sec: float = current_time - self._start_time_monotonic
-        return elapsed_sec >= timeout_sec
+        currentTime: float = time.monotonic()
+        elapsedSec: float = currentTime - self._startTimeMonotonic
+        return elapsedSec >= timeoutSec
 
-    def shutdown(self) -> None:
+    def probe_close(self) -> None:
+        """Release the keyboard grab and stop the helper.
+
+        A failure to release is ignored, because stopping the helper drops
+        its grabs anyway.
+
+        Example:
+            >>> probe = KeyboardProbe(ProbeConfig("tx2tx-wayland-helper", 0.01, None))
+            >>> probe.probe_close()
         """
-        Release keyboard grab and close helper connection.
-        """
-        try:
+        with contextlib.suppress(Exception):
             _ = self._helper.keyboard_ungrab()
-        except Exception:
-            pass
         self._helper.connection_close()
 
 
 def arguments_parse() -> ProbeConfig:
-    """
-    Parse CLI arguments into probe configuration.
+    """Parse the command line into a probe configuration.
 
     Returns:
-        Parsed probe configuration.
+        The settings given by ``--helper`` (required), ``--poll-interval``
+        and ``--timeout``.
+
+    Example:
+        >>> sys.argv = ["keyboard_probe", "--helper", "tx2tx-wayland-helper"]  # doctest: +SKIP
+        >>> arguments_parse()  # doctest: +SKIP
+        ProbeConfig(helperCommand='tx2tx-wayland-helper', pollIntervalSec=0.01, timeoutSec=None)
     """
-    parser = argparse.ArgumentParser(
+    parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="Wayland keyboard capture probe (uses tx2tx helper)."
     )
     parser.add_argument(
@@ -144,7 +207,7 @@ def arguments_parse() -> ProbeConfig:
     parser.add_argument(
         "--poll-interval",
         type=float,
-        default=0.01,
+        default=POLL_INTERVAL_SECONDS,
         help="Polling interval in seconds (default: 0.01).",
     )
     parser.add_argument(
@@ -153,20 +216,22 @@ def arguments_parse() -> ProbeConfig:
         default=None,
         help="Optional timeout in seconds for automatic graceful exit.",
     )
-    args = parser.parse_args()
+    args: argparse.Namespace = parser.parse_args()
     return ProbeConfig(
-        helper_command=str(args.helper),
-        poll_interval_sec=float(args.poll_interval),
-        timeout_sec=(float(args.timeout) if args.timeout is not None else None),
+        helperCommand=str(args.helper),
+        pollIntervalSec=float(args.poll_interval),
+        timeoutSec=(float(args.timeout) if args.timeout is not None else None),
     )
 
 
 def main() -> int:
-    """
-    CLI entrypoint for keyboard probe.
+    """Run the keyboard probe from the command line.
 
     Returns:
-        Exit code.
+        The probe's exit code.
+
+    Example:
+        >>> sys.exit(main())  # doctest: +SKIP
     """
     config: ProbeConfig = arguments_parse()
     probe: KeyboardProbe = KeyboardProbe(config)
@@ -174,9 +239,9 @@ def main() -> int:
     signal.signal(signal.SIGTERM, probe.signalHandle_requestStop)
 
     try:
-        return probe.run()
+        return probe.probe_run()
     finally:
-        probe.shutdown()
+        probe.probe_close()
 
 
 if __name__ == "__main__":
