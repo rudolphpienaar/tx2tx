@@ -12,7 +12,6 @@ from tx2tx.common.types import Direction, Position, Screen
 from tx2tx.input.pointer import PointerTracker, PositionSample
 
 EDGE_THRESHOLD_PIXELS: int = 5
-VELOCITY_THRESHOLD: float = 100.0
 SCREEN_WIDTH: int = 1920
 SCREEN_HEIGHT: int = 1080
 
@@ -48,7 +47,6 @@ def tracker_create(displayManager: Mock) -> PointerTracker:
     return PointerTracker(
         displayManager=displayManager,
         edgeThreshold=EDGE_THRESHOLD_PIXELS,
-        velocityThreshold=VELOCITY_THRESHOLD,
     )
 
 
@@ -350,29 +348,35 @@ class TestPointerTrackerEdgeCases:
         pytest tests/unit/test_pointer.py::TestPointerTrackerEdgeCases
     """
 
-    def test_custom_velocity_threshold(self, displayManager: Mock) -> None:
-        """Test tracker with custom velocity threshold."""
-        tracker = PointerTracker(
-            displayManager=displayManager,
-            edgeThreshold=10,
-            velocityThreshold=500.0,  # Much higher threshold
-        )
+    def test_edgeThresholdWidensTheEdge(self, displayManager: Mock) -> None:
+        """A threshold of N makes the outermost N pixels on each side the edge."""
+        screen = Screen(width=1920, height=1080)
+        depth: int = 10
+        direction_get = PointerTracker.boundaryDirectionFromPosition_get
 
-        assert tracker._velocityThreshold == 500.0
-        assert tracker._edgeThreshold == 10
+        assert direction_get(Position(x=depth - 1, y=500), screen, depth) == Direction.LEFT
+        assert direction_get(Position(x=depth, y=500), screen, depth) is None
+        assert direction_get(Position(x=1920 - depth, y=500), screen, depth) == Direction.RIGHT
+        assert direction_get(Position(x=1919 - depth, y=500), screen, depth) is None
+        assert direction_get(Position(x=500, y=depth - 1), screen, depth) == Direction.TOP
+        assert direction_get(Position(x=500, y=1080 - depth), screen, depth) == Direction.BOTTOM
 
-    def test_default_velocity_threshold(self, displayManager: Mock) -> None:
-        """Test tracker uses default velocity threshold when not specified."""
-        tracker = PointerTracker(displayManager=displayManager, edgeThreshold=5)
+    def test_trackerUsesItsEdgeThreshold(self, displayManager: Mock) -> None:
+        """The tracker detects contact anywhere inside its configured edge."""
+        tracker = PointerTracker(displayManager=displayManager, edgeThreshold=10)
+        screen = Screen(width=1920, height=1080)
+        position = Position(x=7, y=500)
 
-        # Should use settings.DEFAULT_VELOCITY_THRESHOLD (100.0)
-        assert tracker._velocityThreshold == 100.0
+        assert tracker.boundary_detect(position, screen) is None
+        tracker._edgeContactStartedAt = time.time() - settings.EDGE_DWELL_SECONDS - 0.01
+        transition = tracker.boundary_detect(position, screen)
+
+        assert transition is not None
+        assert transition.direction == Direction.LEFT
 
     def test_zero_edge_threshold(self, displayManager: Mock) -> None:
         """Test boundary detection with zero edge threshold."""
-        tracker = PointerTracker(
-            displayManager=displayManager, edgeThreshold=0, velocityThreshold=100.0
-        )
+        tracker = PointerTracker(displayManager=displayManager, edgeThreshold=0)
 
         screen = Screen(width=1920, height=1080)
 
@@ -400,9 +404,7 @@ class TestPointerTrackerEdgeCases:
 
     def test_corner_positions_prioritize_horizontal(self, displayManager: Mock) -> None:
         """Test that corner positions are detected correctly (left/right checked first)."""
-        tracker = PointerTracker(
-            displayManager=displayManager, edgeThreshold=5, velocityThreshold=100.0
-        )
+        tracker = PointerTracker(displayManager=displayManager, edgeThreshold=5)
 
         screen = Screen(width=1920, height=1080)
 

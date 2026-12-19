@@ -30,6 +30,7 @@ Dependencies:
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 
@@ -45,7 +46,10 @@ from tx2tx.input.backend import DisplayBackend, InputCapturer, InputEvent, Input
 from tx2tx.wayland.gnome_pointer import GnomePointerProvider
 from tx2tx.wayland.gnome_truth_bridge import GnomeTruthBridgePointerProvider
 from tx2tx.wayland.helper import WaylandHelperClient
-from tx2tx.wayland.keysym_mapping import keysymFromEvdevKeycode_get
+from tx2tx.wayland.keysym_mapping import (
+    evdevKeycodeFromKeysym_get,
+    keysymFromEvdevKeycode_get,
+)
 from tx2tx.wayland.protocol import (
     GrabSummary,
     InputEventBatch,
@@ -659,15 +663,59 @@ class WaylandInputInjector(InputInjector):
     def keyEvent_inject(self, event: KeyEvent) -> None:
         """Inject a key press or release.
 
+        A key event arrives with an X11 keycode and, usually, a keysym. The
+        helper's virtual keyboard takes Linux evdev codes, so the event is
+        converted first; a key with no evdev code is dropped.
+
         Args:
-            event: The event to inject.
+            event: The event to inject, as received from the server.
 
         Raises:
             RuntimeError: If the helper rejects the event or its connection
                 fails.
 
         Example:
-            >>> press = KeyEvent(EventType.KEY_PRESS, keycode=30)
+            >>> press = KeyEvent(EventType.KEY_PRESS, keycode=38, keysym=0x61)
             >>> injector.keyEvent_inject(press)  # doctest: +SKIP
         """
-        self._displayBackend.helper_get().keyEvent_inject(event)
+        evdevKeycode: int | None = evdevKeycode_resolve(event)
+        if evdevKeycode is None:
+            logger.debug(
+                "Skipping key with no evdev code: x11_keycode=%s keysym=%s",
+                event.keycode,
+                event.keysym,
+            )
+            return
+        self._displayBackend.helper_get().keyEvent_inject(
+            dataclasses.replace(event, keycode=evdevKeycode)
+        )
+
+
+def evdevKeycode_resolve(event: KeyEvent) -> int | None:
+    """Find the Linux evdev code of the key a received key event names.
+
+    The keysym is tried first, because keycodes differ between kinds of
+    server; the X11 keycode, which on Linux is the evdev code plus 8, is the
+    fallback.
+
+    Args:
+        event: Key event as received from the server.
+
+    Returns:
+        The evdev key code, or None if the keysym is unknown and the keycode
+        is below the X11 offset.
+
+    Example:
+        >>> evdevKeycode_resolve(KeyEvent(EventType.KEY_PRESS, keycode=38))
+        30
+        >>> evdevKeycode_resolve(KeyEvent(EventType.KEY_PRESS, keycode=3)) is None
+        True
+    """
+    if event.keysym is not None:
+        mapped: int | None = evdevKeycodeFromKeysym_get(event.keysym)
+        if mapped is not None:
+            return mapped
+    evdevKeycode: int = event.keycode - _X11_KEYCODE_OFFSET
+    if evdevKeycode <= 0:
+        return None
+    return evdevKeycode

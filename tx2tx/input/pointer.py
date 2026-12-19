@@ -19,8 +19,9 @@ Typical usage:
 
 Dependencies:
     tx2tx.common.settings for the history size, confirmation count and dwell
-    time; tx2tx.input.backend for the display protocol. Positions are in
-    pixels, times in seconds since the epoch, velocities in pixels per second.
+    time; the edge depth comes from ``server.edge_threshold`` in the config;
+    tx2tx.input.backend for the display protocol. Positions are in pixels,
+    times in seconds since the epoch, velocities in pixels per second.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ from tx2tx.common.types import Direction, Position, Screen, ScreenTransition
 from tx2tx.input.backend import DisplayBackend
 
 logger = logging.getLogger(__name__)
+
+# The shallowest edge: the outermost row or column of pixels.
+MIN_EDGE_THRESHOLD_PIXELS: int = 1
 
 
 @dataclass(frozen=True)
@@ -71,27 +75,18 @@ class PointerTracker:
     def __init__(
         self,
         displayManager: DisplayBackend,
-        edgeThreshold: int = 0,
-        velocityThreshold: float | None = None,
+        edgeThreshold: int = MIN_EDGE_THRESHOLD_PIXELS,
     ) -> None:
         """Start tracking with an empty history and no edge contact.
 
         Args:
             displayManager: Backend the pointer position is read from.
-            edgeThreshold: Configured edge distance in pixels. It is recorded
-                but boundary detection is strict: only the outermost pixel
-                counts as the edge.
-            velocityThreshold: Configured crossing speed in pixels per second,
-                or None for ``settings.DEFAULT_VELOCITY_THRESHOLD``. It is
-                recorded but boundary detection does not consult it.
+            edgeThreshold: How many pixels in from each side of the screen
+                count as its edge. One, the least, means only the outermost
+                row or column; a smaller value is taken as one.
         """
         self._displayManager: DisplayBackend = displayManager
-        self._edgeThreshold: int = edgeThreshold
-        self._velocityThreshold: float = (
-            velocityThreshold
-            if velocityThreshold is not None
-            else settings.DEFAULT_VELOCITY_THRESHOLD
-        )
+        self._edgeThreshold: int = max(edgeThreshold, MIN_EDGE_THRESHOLD_PIXELS)
         self._lastPosition: Position | None = None
         self._positionHistory: deque[PositionSample] = deque(maxlen=settings.POSITION_HISTORY_SIZE)
         self._edgeContactDirection: Direction | None = None
@@ -173,7 +168,9 @@ class PointerTracker:
             >>> tracker.boundary_detect(Position(x=0, y=540), screen) is None
             True
         """
-        direction: Direction | None = self.boundaryDirectionFromPosition_get(position, geometry)
+        direction: Direction | None = self.boundaryDirectionFromPosition_get(
+            position, geometry, self._edgeThreshold
+        )
         if direction is None:
             self._edgeContact_reset()
             return None
@@ -246,16 +243,19 @@ class PointerTracker:
         self._edgeContactSamples = 0
 
     @staticmethod
-    def boundaryDirectionFromPosition_get(position: Position, geometry: Screen) -> Direction | None:
+    def boundaryDirectionFromPosition_get(
+        position: Position, geometry: Screen, edgeThreshold: int = MIN_EDGE_THRESHOLD_PIXELS
+    ) -> Direction | None:
         """Name the screen edge a position lies on, if any.
 
-        Only the outermost row or column of pixels counts as an edge. Left and
-        right are tested before top and bottom, so a corner reports its
-        horizontal edge.
+        The outermost ``edgeThreshold`` rows or columns of pixels count as an
+        edge. Left and right are tested before top and bottom, so a corner
+        reports its horizontal edge.
 
         Args:
             position: Pointer position in pixels.
             geometry: Size of the screen the pointer is on.
+            edgeThreshold: Depth of the edge in pixels, at least one.
 
         Returns:
             The edge the position is on or beyond, or None if it is inside
@@ -267,14 +267,16 @@ class PointerTracker:
             <Direction.RIGHT: 'right'>
             >>> PointerTracker.boundaryDirectionFromPosition_get(Position(x=5, y=5), screen) is None
             True
+            >>> PointerTracker.boundaryDirectionFromPosition_get(Position(x=5, y=5), screen, 6)
+            <Direction.LEFT: 'left'>
         """
-        if position.x <= 0:
+        if position.x < edgeThreshold:
             return Direction.LEFT
-        if position.x >= geometry.width - 1:
+        if position.x >= geometry.width - edgeThreshold:
             return Direction.RIGHT
-        if position.y <= 0:
+        if position.y < edgeThreshold:
             return Direction.TOP
-        if position.y >= geometry.height - 1:
+        if position.y >= geometry.height - edgeThreshold:
             return Direction.BOTTOM
         return None
 

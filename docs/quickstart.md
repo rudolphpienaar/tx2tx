@@ -70,7 +70,6 @@ server:
   host: "0.0.0.0"
   port: 24800
   edge_threshold: 1
-  velocity_threshold: 50
   poll_interval_ms: 20
   panic_key: "F12"
   max_clients: 1

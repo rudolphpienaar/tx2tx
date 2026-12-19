@@ -46,9 +46,6 @@ class Settings:
             velocity calculation.
         MIN_SAMPLES_FOR_VELOCITY: Fewest samples from which a velocity can be
             computed: an oldest and a newest.
-        DEFAULT_VELOCITY_THRESHOLD: Velocity threshold, in pixels per second,
-            used by ``PointerTracker`` when none is given. In practice the
-            value comes from ``server.velocity_threshold`` in the config.
         EDGE_CONFIRMATION_SAMPLES: Consecutive samples at an edge required
             before a transition, which suppresses a crossing caused by one
             noisy or jumped coordinate.
@@ -75,7 +72,6 @@ class Settings:
     RECONNECT_CHECK_INTERVAL: float = 0.01
     POSITION_HISTORY_SIZE: int = 5
     MIN_SAMPLES_FOR_VELOCITY: int = 2
-    DEFAULT_VELOCITY_THRESHOLD: float = 100.0
     EDGE_CONFIRMATION_SAMPLES: int = 2
     EDGE_DWELL_SECONDS: float = 0.08
     REMOTE_WARP_ENFORCEMENT_ENABLED: bool = False

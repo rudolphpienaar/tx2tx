@@ -101,11 +101,8 @@ def session_build(args: argparse.Namespace) -> ServerSession:
     pointerTracker: PointerTracker = PointerTracker(
         displayManager=displayManager,
         edgeThreshold=config.server.edgeThreshold,
-        velocityThreshold=config.server.velocityThreshold,
     )
-    logger.info(
-        "Pointer tracker initialized (velocity_threshold=%s)", config.server.velocityThreshold
-    )
+    logger.info("Pointer tracker initialized (edge_threshold=%s)", config.server.edgeThreshold)
     _clientPosition_validate(config)
 
     return ServerSession(
@@ -136,7 +133,6 @@ def _startupConfiguration_log(config: Config) -> None:
     logger.info("Server name: %s", config.server.name)
     logger.info("Listening on %s:%s", config.server.host, config.server.port)
     logger.info("Edge threshold: %s pixels", config.server.edgeThreshold)
-    logger.info("Velocity threshold: %s px/s (edge resistance)", config.server.velocityThreshold)
     logger.info("Display: %s", config.server.display or "$DISPLAY")
     logger.info("Max clients: %s", config.server.maxClients)
 

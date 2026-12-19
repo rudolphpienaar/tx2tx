@@ -246,6 +246,8 @@ def runtimeLoop_run(resources: ClientRuntimeResources) -> None:
         raise
     finally:
         resources.network.connection_close()
+        if resources.softwareCursor is not None:
+            resources.softwareCursor.window_destroy()
         resources.displayManager.connection_close()
 
 
@@ -289,6 +291,8 @@ def loopStep_process(resources: ClientRuntimeResources) -> None:
     Args:
         resources: Resources whose network is connected.
 
+    A message whose payload cannot be read is logged and skipped.
+
     Raises:
         ConnectionError: If the connection is lost while receiving.
 
@@ -304,9 +308,14 @@ def loopStep_process(resources: ClientRuntimeResources) -> None:
     """
     messages: list[Message] = resources.network.messages_receive()
     for message in messages:
-        serverMessage_handle(
-            message,
-            resources.eventInjector,
-            resources.displayManager,
-            resources.softwareCursor,
-        )
+        try:
+            serverMessage_handle(
+                message,
+                resources.eventInjector,
+                resources.displayManager,
+                resources.softwareCursor,
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            # A payload with a missing or mistyped field is one bad message,
+            # not a reason to stop serving the ones that follow.
+            logger.error("Dropping malformed %s message: %r", message.msgType.value, exc)

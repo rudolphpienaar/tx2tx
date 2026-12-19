@@ -75,6 +75,8 @@ REMOTE_CURSOR_FOREGROUND: tuple[int, int, int] = (32768, 32768, 32768)
 REMOTE_CURSOR_BACKGROUND: tuple[int, int, int] = (65535, 65535, 65535)
 
 BLANK_CURSOR_SIZE_PIXELS: int = 1
+# Colours of the blank cursor; its empty mask keeps them from ever showing.
+BLANK_CURSOR_COLOR: tuple[int, int, int] = (0, 0, 0)
 BITMAP_DEPTH: int = 1
 
 # With owner_events set, events for our own windows are still reported
@@ -226,6 +228,10 @@ def x11Native_check() -> bool:
     return "DISPLAY" in os.environ
 
 
+# Whether python-xlib's socket lookup has been wrapped for Termux already.
+_termuxSocketLookupInstalled: bool = False
+
+
 def _termuxSocketLookup_install() -> None:
     """Make python-xlib look for the X socket under ``$PREFIX/tmp`` first.
 
@@ -233,8 +239,12 @@ def _termuxSocketLookup_install() -> None:
     under ``$PREFIX/tmp/.X11-unix``. This replaces
     ``Xlib.support.unix_connect.get_socket`` with a wrapper that tries the
     Termux path for unix connections and otherwise defers to the function it
-    replaced. Nothing is changed if python-xlib is laid out differently.
+    replaced. Nothing is changed if python-xlib is laid out differently. The
+    wrapper is installed once per process, however often a display connects.
     """
+    global _termuxSocketLookupInstalled
+    if _termuxSocketLookupInstalled:
+        return
     with contextlib.suppress(ImportError, AttributeError):
         from Xlib.support import unix_connect
 
@@ -263,6 +273,7 @@ def _termuxSocketLookup_install() -> None:
             return originalGetSocket(dname, protocol, host, dno)
 
         unix_connect.get_socket = _termuxSocket_get
+        _termuxSocketLookupInstalled = True
 
 
 class DisplayManager:
@@ -480,11 +491,12 @@ class DisplayManager:
             gc = pixmap.create_gc(foreground=0, background=0)
             pixmap.fill_rectangle(gc, 0, 0, BLANK_CURSOR_SIZE_PIXELS, BLANK_CURSOR_SIZE_PIXELS)
 
-            color = {"red": 0, "green": 0, "blue": 0}
-
             # The all-zero pixmap serves as both source and mask: an empty
-            # mask makes every pixel of the cursor transparent.
-            cursor: object = display.create_pixmap_cursor(pixmap, pixmap, color, color, 0, 0)
+            # mask makes every pixel of the cursor transparent, so the
+            # colours are never shown.
+            cursor: object = pixmap.create_cursor(
+                pixmap, BLANK_CURSOR_COLOR, BLANK_CURSOR_COLOR, 0, 0
+            )
 
             pixmap.free()
             gc.free()

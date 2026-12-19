@@ -145,7 +145,6 @@ class TestConfigLoaderParsing:
         # Check defaults
         assert config.server.name == "TX2TX"
         assert config.server.display is None
-        assert config.server.velocityThreshold == 100.0
         assert config.server.clientPosition == "west"
         assert config.client.display is None
         assert config.logging.file is None
@@ -540,7 +539,6 @@ class TestConfigDataclasses:
             port=25000,
             display=":0",
             edgeThreshold=5,
-            velocityThreshold=100.0,
             pollIntervalMs=10,
             maxClients=4,
             clientPosition="west",

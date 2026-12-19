@@ -36,9 +36,7 @@ def _session_create(display: Mock) -> ServerSession:
     """
     config = cast(
         Config,
-        SimpleNamespace(
-            server=SimpleNamespace(velocityThreshold=50, pollIntervalMs=POLL_INTERVAL_MS)
-        ),
+        SimpleNamespace(server=SimpleNamespace(pollIntervalMs=POLL_INTERVAL_MS)),
     )
     capturer = Mock()
     capturer.inputEvents_read.return_value = ([], 0)

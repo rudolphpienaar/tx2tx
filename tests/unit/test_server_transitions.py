@@ -38,7 +38,7 @@ def _session_create(context: ScreenContext = ScreenContext.CENTER) -> ServerSess
     Returns:
         A session with ``penguin`` configured east and ``tabmux`` west.
     """
-    config = cast(Config, SimpleNamespace(server=SimpleNamespace(velocityThreshold=50)))
+    config = cast(Config, SimpleNamespace(server=SimpleNamespace()))
     session: ServerSession = ServerSession(
         config=config,
         displayManager=Mock(),

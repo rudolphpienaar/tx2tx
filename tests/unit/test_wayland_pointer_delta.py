@@ -33,6 +33,7 @@ def _manager_create() -> InputDeviceManager:
     manager._pointerDelta = PointerDeltaAccumulator()
     manager._pointerTrackingFd = MOUSE_FD
     manager._pointerTrackingLastEventAt = 0.0
+    manager._readerStopReason = None
     return manager
 
 

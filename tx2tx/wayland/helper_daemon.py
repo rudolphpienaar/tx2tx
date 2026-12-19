@@ -456,6 +456,7 @@ class InputDeviceManager:
         self._readErrorCountByFd: dict[int, int] = {}
         self._pointerTrackingFd: int | None = None
         self._pointerTrackingLastEventAt: float = 0.0
+        self._readerStopReason: str | None = None
 
         self._reader: threading.Thread = threading.Thread(target=self._events_loop, daemon=True)
         self._reader.start()
@@ -478,10 +479,14 @@ class InputDeviceManager:
         Returns:
             ``(dx, dy)`` in device counts.
 
+        Raises:
+            RuntimeError: If the device reader has stopped.
+
         Example:
             >>> manager.pointerDelta_take()  # doctest: +SKIP
             (4, -2)
         """
+        self._readerRunning_require()
         return self._pointerDelta.delta_take()
 
     def pointerPosition_set(self, x: int, y: int) -> None:
@@ -503,10 +508,14 @@ class InputDeviceManager:
             ``(events, modifierState)``: the queued events oldest first, and
             the modifier bitmask held now.
 
+        Raises:
+            RuntimeError: If the device reader has stopped.
+
         Example:
             >>> manager.inputEvents_read()  # doctest: +SKIP
             ([], 0)
         """
+        self._readerRunning_require()
         events: list[InputEventRecord] = self._eventQueue.events_drain()
         return events, self._modifierState.mask_get()
 
@@ -673,8 +682,32 @@ class InputDeviceManager:
             failedDevices=failedDevices,
         )
 
+    def _readerRunning_require(self) -> None:
+        """Refuse to report input once the device reader has stopped.
+
+        A stopped reader captures nothing, so answering as though there were
+        simply no input would leave the caller holding grabbed devices that
+        no longer produce anything.
+
+        Raises:
+            RuntimeError: If the reader thread has ended, with the reason.
+        """
+        if self._readerStopReason is not None:
+            raise RuntimeError(f"Input device reader stopped: {self._readerStopReason}")
+
     def _events_loop(self) -> None:
-        """Read the devices until none is left; body of the reader thread."""
+        """Run the device reader and record why it ended; body of the reader thread."""
+        try:
+            self._events_read()
+            self._readerStopReason = "no readable input device is left"
+        except Exception as error:
+            self._readerStopReason = f"{error!r}"
+            sys.stderr.write(traceback.format_exc())
+        sys.stderr.write(f"Input device reader stopped: {self._readerStopReason}\n")
+        sys.stderr.flush()
+
+    def _events_read(self) -> None:
+        """Read the devices until none is left."""
         while True:
             devices: list[InputDevice] = self._activeDevices_get()
             if not devices:
@@ -1186,21 +1219,17 @@ class UInputManager:
         return UInput(capabilities, name=_KEYBOARD_DEVICE_NAME)
 
     def _keycodes_collect(self) -> list[int]:
-        """Collect the integer values of evdev's ``ecodes.keys`` mapping.
+        """Collect the key codes the virtual keyboard can emit.
+
+        ``ecodes.keys`` maps each key and button code to its name and
+        already leaves out the codes uinput rejects; ``ecodes.KEY`` holds
+        the keyboard keys alone. Buttons are left out so the device is not
+        taken for a pointer.
 
         Returns:
-            The sorted, distinct integers found among the mapping's values,
-            looking inside list and tuple values too.
+            The key codes present in both mappings, sorted.
         """
-        codes: set[int] = set()
-        for value in ecodes.keys.values():
-            if isinstance(value, int):
-                codes.add(value)
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    if isinstance(item, int):
-                        codes.add(item)
-        return sorted(codes)
+        return sorted(code for code in ecodes.keys if code in ecodes.KEY)
 
     def _mouse_create(self) -> UInput:
         """Create the virtual mouse.
